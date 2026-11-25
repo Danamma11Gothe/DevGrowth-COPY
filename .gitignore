@@ -46,3 +46,7 @@ prisma/dev.db-journal
 next-env.d.ts
 
 /src/generated/prisma
+
+# Test SQLite database (created by tests/setup/global-setup.ts)
+prisma/test.db
+prisma/test.db-journal
