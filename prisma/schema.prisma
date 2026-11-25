@@ -30,10 +30,12 @@ enum Severity {
   CRITICAL
 }
 
+// Allowed moves between statuses are defined in src/services/comment-status.ts
 enum CommentStatus {
   OPEN
-  ADDRESSED
   RESOLVED
+  DISPUTED
+  NOT_APPLICABLE
 }
 
 enum ResourceType {
@@ -140,7 +142,9 @@ model ReviewComment {
 
   @@index([pullRequestId])
   @@index([reviewerId])
-  @@index([categoryId])
+  // Composite index for the recurring-feedback query
+  // (filter by category, then join to the pull request).
+  @@index([categoryId, pullRequestId])
 }
 
 model LearningResource {
@@ -154,6 +158,8 @@ model LearningResource {
 
   category MistakeCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
+  // The same link cannot be added twice to the same category.
+  @@unique([categoryId, url])
   @@index([categoryId])
 }
 
