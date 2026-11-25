@@ -28,8 +28,13 @@ export async function handleAction<Schema extends z.ZodType, T>(
     };
   }
 
+  return runAction(() => run(parsed.data));
+}
+
+/** For actions without input: run the service and wrap the outcome. */
+export async function runAction<T>(run: () => Promise<T>): Promise<ActionResult<T>> {
   try {
-    return { success: true, data: await run(parsed.data) };
+    return { success: true, data: await run() };
   } catch (error) {
     return { success: false, error: toUserMessage(error) };
   }
