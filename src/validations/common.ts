@@ -12,13 +12,15 @@ export function requiredText(label: string, max: number) {
 /**
  * Optional text: trimmed; an empty string becomes `null`.
  * (`null` lets an edit form CLEAR a previously saved value.)
+ * Accepts null/undefined too, because a form validates on the client first and
+ * then sends the already-transformed values to the server, which validates again.
  */
 export function optionalText(label: string, max: number) {
   return z
     .string({ error: `${label} must be text.` })
     .trim()
     .max(max, `${label} must be ${max} characters or fewer.`)
-    .optional()
+    .nullish()
     .transform((value) => (value ? value : null));
 }
 

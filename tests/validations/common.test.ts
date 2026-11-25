@@ -29,6 +29,8 @@ describe("common validators", () => {
     expect(schema.parse("")).toBeNull();
     expect(schema.parse("   ")).toBeNull();
     expect(schema.parse(undefined)).toBeNull();
+    expect(schema.parse(null)).toBeNull(); // client-validated output sent to the server
+    expect(schema.safeParse(42).success).toBe(false);
     expect(schema.parse("  hi ")).toBe("hi");
     expect(schema.safeParse("x".repeat(11)).success).toBe(false);
   });
