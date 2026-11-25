@@ -1,0 +1,251 @@
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import type { Actor } from "@/types/actor";
+import { badRequest, forbidden, notFound } from "@/lib/errors";
+import { isAdmin, isProjectMember, type DbClient } from "@/authorization/policies";
+import { checkStatusTransition, type StatusChanger } from "@/services/comment-status";
+import {
+  analyzeRecurringFeedback,
+  type RecurringFeedbackResult,
+} from "@/services/feedback-analysis.service";
+import type {
+  ChangeCommentStatusInput,
+  CreateReviewCommentInput,
+  UpdateReviewCommentInput,
+} from "@/validations/review-comment.schema";
+
+/**
+ * Review comments
+ * ---------------
+ * add:     ADMIN, or a REVIEWER who is a member of the PR's project.
+ *          reviewerId is always the logged-in user.
+ * edit:    ADMIN, or the REVIEWER who wrote it (and is still a project member).
+ * delete:  same as edit.
+ * status:  see the transition table in comment-status.ts.
+ *
+ * Every save runs in ONE transaction:
+ *   save comment -> write ProgressHistory -> recurring-feedback analysis
+ * so the analysis always sees the comment that was just saved, and nothing is
+ * half-written if a step fails.
+ */
+
+const commentSelect = {
+  id: true,
+  comment: true,
+  severity: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  category: { select: { id: true, name: true } },
+  reviewer: { select: { id: true, name: true } },
+  pullRequest: {
+    select: { id: true, number: true, title: true, projectId: true, developerId: true },
+  },
+} satisfies Prisma.ReviewCommentSelect;
+
+export type ReviewCommentView = Prisma.ReviewCommentGetPayload<{ select: typeof commentSelect }>;
+
+export type SavedReviewComment = {
+  comment: ReviewCommentView;
+  /** Recurring-feedback analysis for the PR's developer in the comment's category. */
+  analysis: RecurringFeedbackResult;
+};
+
+async function assertCategoryExists(client: DbClient, categoryId: string): Promise<void> {
+  const category = await client.mistakeCategory.findUnique({
+    where: { id: categoryId },
+    select: { id: true },
+  });
+  if (!category) throw badRequest("Choose a valid category.");
+}
+
+async function loadComment(client: DbClient, id: string) {
+  const comment = await client.reviewComment.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      categoryId: true,
+      reviewerId: true,
+      pullRequest: { select: { id: true, projectId: true, developerId: true } },
+    },
+  });
+  if (!comment) throw notFound("Review comment");
+  return comment;
+}
+
+/** Can the actor write/edit review comments on PRs of this project? */
+async function isReviewerFor(client: DbClient, actor: Actor, projectId: string): Promise<boolean> {
+  return actor.role === "REVIEWER" && (await isProjectMember(client, projectId, actor.id));
+}
+
+export async function createReviewComment(
+  actor: Actor,
+  data: CreateReviewCommentInput
+): Promise<SavedReviewComment> {
+  return db.$transaction(async (tx) => {
+    const pr = await tx.pullRequest.findUnique({
+      where: { id: data.pullRequestId },
+      select: { id: true, projectId: true, developerId: true },
+    });
+    if (!pr) throw notFound("Pull request");
+    if (!isAdmin(actor) && !(await isReviewerFor(tx, actor, pr.projectId))) {
+      throw forbidden("Only admins and reviewers on this project can add review comments.");
+    }
+    await assertCategoryExists(tx, data.categoryId);
+
+    // 1. Save the comment
+    const comment = await tx.reviewComment.create({
+      data: { ...data, reviewerId: actor.id },
+      select: commentSelect,
+    });
+
+    // 2. Record the event in the developer's progress history
+    await tx.progressHistory.create({
+      data: {
+        developerId: pr.developerId,
+        categoryId: data.categoryId,
+        eventType: "MISTAKE_FLAGGED",
+        pullRequestId: pr.id,
+        createdAt: comment.createdAt,
+      },
+    });
+
+    // 3. Recurring-feedback analysis (sees the new comment: same transaction)
+    const analysis = await analyzeRecurringFeedback(tx, pr.developerId, data.categoryId);
+    return { comment, analysis };
+  });
+}
+
+/** ADMIN, or the author who is still a reviewer on the project. */
+async function assertCanEditComment(
+  client: DbClient,
+  actor: Actor,
+  comment: Awaited<ReturnType<typeof loadComment>>
+): Promise<void> {
+  if (isAdmin(actor)) return;
+  if (comment.reviewerId === actor.id && (await isReviewerFor(client, actor, comment.pullRequest.projectId))) {
+    return;
+  }
+  throw forbidden("You can only edit or delete your own review comments.");
+}
+
+export async function updateReviewComment(
+  actor: Actor,
+  { id, ...data }: UpdateReviewCommentInput
+): Promise<SavedReviewComment> {
+  return db.$transaction(async (tx) => {
+    const existing = await loadComment(tx, id);
+    await assertCanEditComment(tx, actor, existing);
+    await assertCategoryExists(tx, data.categoryId);
+
+    const comment = await tx.reviewComment.update({
+      where: { id },
+      data,
+      select: commentSelect,
+    });
+
+    // ProgressHistory has no link to a single comment, so when the category
+    // changes we move ONE matching "flagged" event to the new category.
+    if (existing.categoryId !== data.categoryId) {
+      const event = await tx.progressHistory.findFirst({
+        where: {
+          developerId: existing.pullRequest.developerId,
+          categoryId: existing.categoryId,
+          pullRequestId: existing.pullRequest.id,
+          eventType: "MISTAKE_FLAGGED",
+        },
+        select: { id: true },
+        orderBy: { createdAt: "asc" },
+      });
+      if (event) {
+        await tx.progressHistory.update({
+          where: { id: event.id },
+          data: { categoryId: data.categoryId },
+        });
+      }
+    }
+
+    const analysis = await analyzeRecurringFeedback(
+      tx,
+      existing.pullRequest.developerId,
+      data.categoryId
+    );
+    return { comment, analysis };
+  });
+}
+
+/** Which roles from the transition table does this actor have for this comment? */
+async function statusChangersFor(
+  client: DbClient,
+  actor: Actor,
+  pr: { projectId: string; developerId: string }
+): Promise<StatusChanger[]> {
+  const changers: StatusChanger[] = [];
+  if (isAdmin(actor)) changers.push("ADMIN");
+  if (await isReviewerFor(client, actor, pr.projectId)) changers.push("PROJECT_REVIEWER");
+  if (actor.role === "DEVELOPER" && actor.id === pr.developerId) changers.push("PR_DEVELOPER");
+  return changers;
+}
+
+export async function changeReviewCommentStatus(
+  actor: Actor,
+  { id, status }: ChangeCommentStatusInput
+): Promise<SavedReviewComment> {
+  return db.$transaction(async (tx) => {
+    const existing = await loadComment(tx, id);
+    const changers = await statusChangersFor(tx, actor, existing.pullRequest);
+    if (changers.length === 0) {
+      throw forbidden("You do not have access to this review comment.");
+    }
+
+    const check = checkStatusTransition(existing.status, status, changers);
+    if (!check.allowed) throw forbidden(check.reason);
+
+    const comment = await tx.reviewComment.update({
+      where: { id },
+      data: { status },
+      select: commentSelect,
+    });
+
+    if (status === "RESOLVED") {
+      await tx.progressHistory.create({
+        data: {
+          developerId: existing.pullRequest.developerId,
+          categoryId: existing.categoryId,
+          eventType: "MISTAKE_RESOLVED",
+          pullRequestId: existing.pullRequest.id,
+        },
+      });
+    }
+
+    const analysis = await analyzeRecurringFeedback(
+      tx,
+      existing.pullRequest.developerId,
+      existing.categoryId
+    );
+    return { comment, analysis };
+  });
+}
+
+export async function deleteReviewComment(actor: Actor, id: string): Promise<{ id: string }> {
+  return db.$transaction(async (tx) => {
+    const existing = await loadComment(tx, id);
+    await assertCanEditComment(tx, actor, existing);
+    await tx.reviewComment.delete({ where: { id } });
+
+    // Remove one matching "flagged" event so history stays consistent.
+    const event = await tx.progressHistory.findFirst({
+      where: {
+        developerId: existing.pullRequest.developerId,
+        categoryId: existing.categoryId,
+        pullRequestId: existing.pullRequest.id,
+        eventType: "MISTAKE_FLAGGED",
+      },
+      select: { id: true },
+      orderBy: { createdAt: "desc" },
+    });
+    if (event) await tx.progressHistory.delete({ where: { id: event.id } });
+    return { id };
+  });
+}
