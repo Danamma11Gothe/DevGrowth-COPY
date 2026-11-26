@@ -174,12 +174,25 @@ describe("pull request actions", () => {
   });
 
   it("returns field errors and friendly service errors", async () => {
-    const { dev, otherDev, project } = await makeWorld();
+    const { dev, outsiderDev, project } = await makeWorld();
     setActor(dev);
     const invalid = await createPullRequestAction({ projectId: project.id, developerId: dev.id, title: "" });
     expect(invalid.success === false && invalid.fieldErrors?.title).toEqual(["Title is required."]);
 
-    const forbiddenResult = await createPullRequestAction({ projectId: project.id, developerId: otherDev.id, title: "X" });
-    expect(forbiddenResult).toEqual({ success: false, error: "You can only create pull requests for yourself." });
+    setActor(outsiderDev);
+    expect(await createPullRequestAction({ projectId: project.id, title: "X" })).toEqual({
+      success: false,
+      error: "The developer must be a member of this project.",
+    });
+  });
+
+  it("a developer's developerId comes from the session, never from the client (D6)", async () => {
+    const { dev, otherDev, project } = await makeWorld();
+    setActor(dev);
+    // the browser tries to create a PR in someone else's name...
+    const result = await createPullRequestAction({ projectId: project.id, developerId: otherDev.id, title: "X" });
+    // ...but it is created for the logged-in developer
+    expect(result.success && result.data.developer.id).toBe(dev.id);
+    expect(await db.pullRequest.count({ where: { developerId: otherDev.id } })).toBe(0);
   });
 });

@@ -11,16 +11,14 @@ import {
 import { RESOURCE_TYPES } from "@/validations/enums";
 import { createLearningResourceAction } from "@/actions/learning-resource.actions";
 import type { LearningResourceView } from "@/services/learning-resource.service";
-import {
-  applyServerErrors,
-  FormField,
-  FormMessage,
-  inputClass,
-  SubmitButton,
-} from "@/components/ui/form-controls";
+import { humanize } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { applyServerErrors, describedBy, FormField, FormMessage } from "@/components/ui/form-controls";
 
 type CategoryOption = { id: string; name: string };
 
+/** Admin form (mounted in Stage C on the Learning Resources page). */
 export function AddLearningResourceForm({
   categories,
   onSuccess,
@@ -53,38 +51,42 @@ export function AddLearningResourceForm({
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="max-w-md space-y-4">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
       <FormField id="resource-title" label="Title" error={errors.title?.message}>
-        <input id="resource-title" className={inputClass} {...register("title")} />
+        <Input {...describedBy("resource-title", errors.title?.message)} {...register("title")} />
       </FormField>
-      <FormField id="resource-url" label="Link (https://…)" error={errors.url?.message}>
-        <input id="resource-url" type="url" className={inputClass} {...register("url")} />
+      <FormField id="resource-url" label="Link" hint="Must start with https:// or http://" error={errors.url?.message}>
+        <Input type="url" {...describedBy("resource-url", errors.url?.message)} {...register("url")} />
       </FormField>
-      <FormField id="resource-category" label="Category" error={errors.categoryId?.message}>
-        <select id="resource-category" className={inputClass} {...register("categoryId")}>
-          <option value="">Choose a category…</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </FormField>
-      <FormField id="resource-type" label="Type" error={errors.resourceType?.message}>
-        <select id="resource-type" className={inputClass} {...register("resourceType")}>
-          {RESOURCE_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t.toLowerCase()}
-            </option>
-          ))}
-        </select>
-      </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="resource-category" label="Category" error={errors.categoryId?.message}>
+          <Select {...describedBy("resource-category", errors.categoryId?.message)} {...register("categoryId")}>
+            <option value="">Choose a category…</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField id="resource-type" label="Type" error={errors.resourceType?.message}>
+          <Select {...describedBy("resource-type", errors.resourceType?.message)} {...register("resourceType")}>
+            {RESOURCE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {humanize(t)}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      </div>
       <FormField id="resource-description" label="Description (optional)" error={errors.description?.message}>
-        <textarea id="resource-description" rows={3} className={inputClass} {...register("description")} />
+        <Textarea rows={3} {...describedBy("resource-description", errors.description?.message)} {...register("description")} />
       </FormField>
       <FormMessage type="error" message={errors.root?.server?.message} />
       <FormMessage type="success" message={saved} />
-      <SubmitButton pending={isSubmitting}>Add resource</SubmitButton>
+      <Button type="submit" loading={isSubmitting}>
+        Add resource
+      </Button>
     </form>
   );
 }

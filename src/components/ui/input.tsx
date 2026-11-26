@@ -23,6 +23,51 @@ export function Input({ invalid = false, className, ...props }: InputProps) {
   );
 }
 
+const fieldBase =
+  "block w-full rounded-md border bg-white px-3 text-sm text-zinc-900 shadow-sm disabled:cursor-not-allowed disabled:bg-zinc-50";
+
+export function Select({
+  invalid = false,
+  className,
+  ...props
+}: ComponentProps<"select"> & { invalid?: boolean }) {
+  return (
+    <select
+      aria-invalid={invalid || undefined}
+      className={cn(
+        fieldBase,
+        "h-10 pr-8",
+        invalid ? "border-red-400" : "border-zinc-300",
+        focusRing,
+        "focus-visible:ring-offset-0",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+export function Textarea({
+  invalid = false,
+  className,
+  ...props
+}: ComponentProps<"textarea"> & { invalid?: boolean }) {
+  return (
+    <textarea
+      aria-invalid={invalid || undefined}
+      className={cn(
+        fieldBase,
+        "py-2 placeholder:text-zinc-400",
+        invalid ? "border-red-400" : "border-zinc-300",
+        focusRing,
+        "focus-visible:ring-offset-0",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
 export function Label({ className, ...props }: ComponentProps<"label">) {
   return <label className={cn("block text-sm font-medium text-zinc-800", className)} {...props} />;
 }

@@ -2,6 +2,7 @@
 
 import { requireRole, requireUser } from "@/authorization/guards";
 import { handleAction, runAction } from "@/lib/action";
+import { revalidateOnSuccess } from "@/lib/revalidate";
 import type { ActionResult } from "@/types/action-result";
 import {
   createLearningResourceSchema,
@@ -23,27 +24,30 @@ export async function createLearningResourceAction(
   input: unknown
 ): Promise<ActionResult<LearningResourceView>> {
   const actor = await requireRole(["ADMIN"]);
-  return handleAction(createLearningResourceSchema, input, (data) =>
+  const result = await handleAction(createLearningResourceSchema, input, (data) =>
     createLearningResource(actor, data)
   );
+  return revalidateOnSuccess(result, () => ["/learning-resources"]);
 }
 
 export async function updateLearningResourceAction(
   input: unknown
 ): Promise<ActionResult<LearningResourceView>> {
   const actor = await requireRole(["ADMIN"]);
-  return handleAction(updateLearningResourceSchema, input, (data) =>
+  const result = await handleAction(updateLearningResourceSchema, input, (data) =>
     updateLearningResource(actor, data)
   );
+  return revalidateOnSuccess(result, () => ["/learning-resources"]);
 }
 
 export async function deleteLearningResourceAction(
   input: unknown
 ): Promise<ActionResult<{ id: string }>> {
   const actor = await requireRole(["ADMIN"]);
-  return handleAction(learningResourceIdSchema, input, ({ id }) =>
+  const result = await handleAction(learningResourceIdSchema, input, ({ id }) =>
     deleteLearningResource(actor, id)
   );
+  return revalidateOnSuccess(result, () => ["/learning-resources"]);
 }
 
 export async function listLearningResourcesAction(

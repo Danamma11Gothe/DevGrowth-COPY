@@ -2,6 +2,7 @@
 
 import { requireRole, requireUser } from "@/authorization/guards";
 import { handleAction } from "@/lib/action";
+import { revalidateOnSuccess } from "@/lib/revalidate";
 import type { ActionResult } from "@/types/action-result";
 import {
   createUserSchema,
@@ -21,18 +22,18 @@ import {
 /** Admin creates a DEVELOPER or REVIEWER (role comes from the validated form). */
 export async function createUserAction(input: unknown): Promise<ActionResult<SafeUser>> {
   const actor = await requireRole(["ADMIN"]);
-  return handleAction(createUserSchema, input, (data) => createUser(actor, data));
+  const result = await handleAction(createUserSchema, input, (data) => createUser(actor, data));
+  return revalidateOnSuccess(result, () => ["/developers", "/reviewers"]);
 }
 
 /** Admin edits anyone; other users may edit only themselves (checked in the service). */
 export async function updateUserAction(input: unknown): Promise<ActionResult<SafeUser>> {
   const actor = await requireUser();
-  return handleAction(updateUserSchema, input, (data) => updateUser(actor, data));
+  const result = await handleAction(updateUserSchema, input, (data) => updateUser(actor, data));
+  return revalidateOnSuccess(result, (user) => ["/developers", `/developers/${user.id}`, "/reviewers", "/profile"]);
 }
 
-export async function getUserProfileAction(
-  input: unknown
-): Promise<ActionResult<UserProfile>> {
+export async function getUserProfileAction(input: unknown): Promise<ActionResult<UserProfile>> {
   const actor = await requireUser();
   return handleAction(userIdSchema, input, ({ userId }) => getUserProfile(actor, userId));
 }

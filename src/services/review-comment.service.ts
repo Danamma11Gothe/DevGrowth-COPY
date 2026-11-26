@@ -245,7 +245,10 @@ export async function changeReviewCommentStatus(
   });
 }
 
-export async function deleteReviewComment(actor: Actor, id: string): Promise<{ id: string }> {
+export async function deleteReviewComment(
+  actor: Actor,
+  id: string
+): Promise<{ id: string; pullRequestId: string }> {
   return db.$transaction(async (tx) => {
     const existing = await loadComment(tx, id);
     await assertCanEditComment(tx, actor, existing);
@@ -263,6 +266,6 @@ export async function deleteReviewComment(actor: Actor, id: string): Promise<{ i
       orderBy: { createdAt: "desc" },
     });
     if (event) await tx.progressHistory.delete({ where: { id: event.id } });
-    return { id };
+    return { id, pullRequestId: existing.pullRequest.id };
   });
 }

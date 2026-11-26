@@ -1,60 +1,50 @@
 import type { ReactNode } from "react";
 import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
 import type { FieldErrors } from "@/types/action-result";
+import { Alert } from "@/components/ui/alert";
+import { FieldError, Label } from "@/components/ui/input";
 
-/** Small, unstyled-ish building blocks shared by every feature form. */
-
-export const inputClass =
-  "w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none disabled:opacity-60";
+/**
+ * Building blocks shared by every feature form, built on the UI kit.
+ *
+ * FormField renders: label, the control, and the error text.
+ * Pass the same `id` to the control and use `errorId(id)` for aria-describedby.
+ */
+export function errorId(id: string): string {
+  return `${id}-error`;
+}
 
 export function FormField({
   id,
   label,
   error,
+  hint,
   children,
 }: {
   id: string;
   label: string;
   error?: string;
+  hint?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-sm font-medium">
-        {label}
-      </label>
-      {children}
-      {error ? (
-        <p id={`${id}-error`} role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
-      ) : null}
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <div className="mt-1">{children}</div>
+      {hint && !error ? <p className="mt-1 text-xs text-zinc-500">{hint}</p> : null}
+      <FieldError id={errorId(id)} message={error} />
     </div>
   );
 }
 
-export function FormMessage({ type, message }: { type: "error" | "success"; message?: string | null }) {
-  if (!message) return null;
-  return (
-    <p
-      role={type === "error" ? "alert" : "status"}
-      className={type === "error" ? "text-sm text-red-600" : "text-sm text-green-700"}
-    >
-      {message}
-    </p>
-  );
+/** Props that link a control to its error message for screen readers. */
+export function describedBy(id: string, error?: string) {
+  return { id, invalid: !!error, "aria-describedby": error ? errorId(id) : undefined };
 }
 
-export function SubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
-  return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
-    >
-      {pending ? "Saving…" : children}
-    </button>
-  );
+export function FormMessage({ type, message }: { type: "error" | "success"; message?: string | null }) {
+  if (!message) return null;
+  return <Alert variant={type === "error" ? "error" : "success"}>{message}</Alert>;
 }
 
 /**

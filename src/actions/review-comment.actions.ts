@@ -2,6 +2,7 @@
 
 import { requireRole, requireUser } from "@/authorization/guards";
 import { handleAction } from "@/lib/action";
+import { revalidateOnSuccess } from "@/lib/revalidate";
 import type { ActionResult } from "@/types/action-result";
 import {
   changeCommentStatusSchema,
@@ -17,71 +18,76 @@ import {
   type SavedReviewComment,
 } from "@/services/review-comment.service";
 
-export async function createReviewCommentAction(
-  input: unknown
-): Promise<ActionResult<SavedReviewComment>> {
+/** Pages that show review comments. reviewerId is never taken from the client. */
+const commentPaths = (pullRequestId: string) => [
+  `/pull-requests/${pullRequestId}`,
+  "/pull-requests",
+  "/feedback",
+  "/review-feedback",
+  "/developers",
+];
+
+const savedPaths = (saved: SavedReviewComment) => commentPaths(saved.comment.pullRequest.id);
+
+export async function createReviewCommentAction(input: unknown): Promise<ActionResult<SavedReviewComment>> {
   const actor = await requireRole(["ADMIN", "REVIEWER"]);
-  return handleAction(createReviewCommentSchema, input, (data) => createReviewComment(actor, data));
+  const result = await handleAction(createReviewCommentSchema, input, (data) => createReviewComment(actor, data));
+  return revalidateOnSuccess(result, savedPaths);
 }
 
-export async function updateReviewCommentAction(
-  input: unknown
-): Promise<ActionResult<SavedReviewComment>> {
+export async function updateReviewCommentAction(input: unknown): Promise<ActionResult<SavedReviewComment>> {
   const actor = await requireRole(["ADMIN", "REVIEWER"]);
-  return handleAction(updateReviewCommentSchema, input, (data) => updateReviewComment(actor, data));
+  const result = await handleAction(updateReviewCommentSchema, input, (data) => updateReviewComment(actor, data));
+  return revalidateOnSuccess(result, savedPaths);
 }
 
 export async function deleteReviewCommentAction(
   input: unknown
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string; pullRequestId: string }>> {
   const actor = await requireRole(["ADMIN", "REVIEWER"]);
-  return handleAction(reviewCommentIdSchema, input, ({ id }) => deleteReviewComment(actor, id));
+  const result = await handleAction(reviewCommentIdSchema, input, ({ id }) => deleteReviewComment(actor, id));
+  return revalidateOnSuccess(result, (deleted) => commentPaths(deleted.pullRequestId));
 }
 
 /** Generic status change; the transition table decides what is allowed. */
-export async function changeReviewCommentStatusAction(
-  input: unknown
-): Promise<ActionResult<SavedReviewComment>> {
+export async function changeReviewCommentStatusAction(input: unknown): Promise<ActionResult<SavedReviewComment>> {
   const actor = await requireUser();
-  return handleAction(changeCommentStatusSchema, input, (data) =>
-    changeReviewCommentStatus(actor, data)
-  );
+  const result = await handleAction(changeCommentStatusSchema, input, (data) => changeReviewCommentStatus(actor, data));
+  return revalidateOnSuccess(result, savedPaths);
 }
 
 // Convenience actions with a fixed target status -------------------------
 
-export async function resolveReviewCommentAction(
-  input: unknown
-): Promise<ActionResult<SavedReviewComment>> {
+export async function resolveReviewCommentAction(input: unknown): Promise<ActionResult<SavedReviewComment>> {
   const actor = await requireRole(["ADMIN", "REVIEWER"]);
-  return handleAction(reviewCommentIdSchema, input, ({ id }) =>
+  const result = await handleAction(reviewCommentIdSchema, input, ({ id }) =>
     changeReviewCommentStatus(actor, { id, status: "RESOLVED" })
   );
+  return revalidateOnSuccess(result, savedPaths);
 }
 
 export async function markReviewCommentNotApplicableAction(
   input: unknown
 ): Promise<ActionResult<SavedReviewComment>> {
   const actor = await requireRole(["ADMIN", "REVIEWER"]);
-  return handleAction(reviewCommentIdSchema, input, ({ id }) =>
+  const result = await handleAction(reviewCommentIdSchema, input, ({ id }) =>
     changeReviewCommentStatus(actor, { id, status: "NOT_APPLICABLE" })
   );
+  return revalidateOnSuccess(result, savedPaths);
 }
 
-export async function disputeReviewCommentAction(
-  input: unknown
-): Promise<ActionResult<SavedReviewComment>> {
+export async function disputeReviewCommentAction(input: unknown): Promise<ActionResult<SavedReviewComment>> {
   const actor = await requireRole(["ADMIN", "DEVELOPER"]);
-  return handleAction(reviewCommentIdSchema, input, ({ id }) =>
+  const result = await handleAction(reviewCommentIdSchema, input, ({ id }) =>
     changeReviewCommentStatus(actor, { id, status: "DISPUTED" })
   );
+  return revalidateOnSuccess(result, savedPaths);
 }
 
-export async function reopenReviewCommentAction(
-  input: unknown
-): Promise<ActionResult<SavedReviewComment>> {
+export async function reopenReviewCommentAction(input: unknown): Promise<ActionResult<SavedReviewComment>> {
   const actor = await requireRole(["ADMIN", "REVIEWER"]);
-  return handleAction(reviewCommentIdSchema, input, ({ id }) =>
+  const result = await handleAction(reviewCommentIdSchema, input, ({ id }) =>
     changeReviewCommentStatus(actor, { id, status: "OPEN" })
   );
+  return revalidateOnSuccess(result, savedPaths);
 }

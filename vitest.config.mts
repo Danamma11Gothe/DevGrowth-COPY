@@ -16,7 +16,7 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     env: { DATABASE_URL: TEST_DATABASE_URL },
     globalSetup: ["./tests/setup/global-setup.ts"],
-    setupFiles: ["./tests/setup/env-guard.ts"],
+    setupFiles: ["./tests/setup/env-guard.ts", "./tests/setup/mock-next-cache.ts"],
     // One SQLite file is shared, so test files run one after another.
     fileParallelism: false,
     testTimeout: 20_000,
