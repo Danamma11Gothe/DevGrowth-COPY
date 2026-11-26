@@ -5,6 +5,7 @@ import {
   AWAITING_REVIEW_DEFINITION,
   getAdminDashboard,
   getDeveloperDashboard,
+  getDeveloperMonthlyTrend,
   getReviewerDashboard,
   getTeamInsights,
   listRecurringIssues,
@@ -185,6 +186,16 @@ describe("team insights", () => {
     expect(b.scope).toBe("YOUR_PROJECTS");
     expect(b.mostCommon).toEqual([expect.objectContaining({ categoryName: "Null Safety", distinctPullRequestCount: 1 })]);
     await expect(getTeamInsights(w.zoe, NOW)).rejects.toThrow("Team insights are for admins and reviewers.");
+  });
+});
+
+describe("developer monthly trend (profile chart)", () => {
+  it("is scoped to what the viewer may see", async () => {
+    const w = await world();
+    const total = (points: { distinctPullRequestCount: number }[]) => points.reduce((s, p) => s + p.distinctPullRequestCount, 0);
+    expect(total(await getDeveloperMonthlyTrend(w.zoe, w.zoe.id, NOW))).toBe(3); // own: all 3 PRs
+    expect(total(await getDeveloperMonthlyTrend(w.reviewerA, w.zoe.id, NOW))).toBe(2); // Alpha only (Testing N/A excluded)
+    await expect(getDeveloperMonthlyTrend(w.adam, w.zoe.id, NOW)).rejects.toThrow("User was not found.");
   });
 });
 

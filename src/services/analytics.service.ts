@@ -2,7 +2,7 @@ import type { Prisma, PullRequestStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { Actor } from "@/types/actor";
 import { forbidden } from "@/lib/errors";
-import { isAdmin, projectScope, pullRequestScope } from "@/authorization/policies";
+import { assertCanViewUser, isAdmin, projectScope, pullRequestScope } from "@/authorization/policies";
 import {
   getLearningRecommendations,
   IMPROVEMENT_TREND_NOTE,
@@ -298,6 +298,19 @@ export async function getTeamInsights(actor: Actor, now: Date = new Date()): Pro
     })),
     note: IMPROVEMENT_TREND_NOTE,
   };
+}
+
+/**
+ * One developer's monthly trend for the profile chart, limited to what the
+ * viewer may see (a reviewer only counts PRs from their own projects).
+ */
+export async function getDeveloperMonthlyTrend(
+  actor: Actor,
+  developerId: string,
+  now: Date = new Date()
+): Promise<MonthlyPoint[]> {
+  await assertCanViewUser(db, actor, developerId);
+  return monthlyTrend(commentsInScope({ AND: [{ developerId }, pullRequestScope(actor)] }), now);
 }
 
 // ---------------------------------------------------------------------------

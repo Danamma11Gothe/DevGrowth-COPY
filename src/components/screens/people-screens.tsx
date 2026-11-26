@@ -9,8 +9,16 @@ import {
   listDevelopersOverview,
   listReviewersOverview,
 } from "@/services/developer.service";
-import { getDeveloperFeedbackSummary } from "@/services/feedback-analysis.service";
+import {
+  getDeveloperFeedbackSummary,
+  getDeveloperLearningRecommendations,
+} from "@/services/feedback-analysis.service";
+import { getDeveloperMonthlyTrend, getReviewerDashboard } from "@/services/analytics.service";
 import { listProjectOverview } from "@/services/project.service";
+import { ChangePasswordForm } from "@/components/features/users/change-password-form";
+import { RecommendationsList } from "@/components/features/learning/recommendations-list";
+import { StatGrid } from "@/components/features/dashboard/stat-grid";
+import { MonthlyTrendChart } from "@/components/charts/monthly-trend-chart";
 import { orNotFound } from "@/lib/page-helpers";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -98,7 +106,12 @@ export async function DeveloperProfileScreen({
   const basePath = `/${ROLE_SEGMENT[user.role]}`;
   const profile = await orNotFound(getUserProfile(user, developerId));
   if (profile.role !== "DEVELOPER") notFound();
-  const summary = await getDeveloperFeedbackSummary(user, developerId);
+  // All three are scoped to what this viewer may see.
+  const [summary, recommendations, trend] = await Promise.all([
+    getDeveloperFeedbackSummary(user, developerId),
+    getDeveloperLearningRecommendations(user, developerId),
+    getDeveloperMonthlyTrend(user, developerId),
+  ]);
 
   const showEmail = user.role === "ADMIN" || profile.id === user.id;
   const recurring = summary.categories.filter((c) => c.isRecurring);
@@ -193,6 +206,33 @@ export async function DeveloperProfileScreen({
         </Card>
       </div>
 
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <MonthlyTrendChart
+          title="Progress over time"
+          description="Pull requests that received feedback each month (last 6 months)."
+          data={trend.map((p) => ({ month: p.month, value: p.distinctPullRequestCount }))}
+        />
+        <Card>
+          <CardHeader>
+            <CardTitle>Learning recommendations</CardTitle>
+            <CardDescription>Matched to recurring categories.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <RecommendationsList recommendations={recommendations.recommendations} />
+          </CardContent>
+        </Card>
+        {isOwnProfile ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Change password</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ChangePasswordForm />
+            </CardContent>
+          </Card>
+        ) : null}
+      </div>
+
       <Card className="mt-6">
         <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
           <div>
@@ -217,10 +257,19 @@ export async function DeveloperProfileScreen({
 
 /** Reviewer "Profile": own details and the projects they review. */
 export async function ReviewerProfileScreen({ user }: { user: CurrentUser }) {
-  const projects = await listProjectOverview(user);
+  const [projects, dashboard] = await Promise.all([listProjectOverview(user), getReviewerDashboard(user)]);
   return (
     <>
       <PageHeader title="Profile" description={user.email} actions={<Badge variant="success">{ROLE_LABEL[user.role]}</Badge>} />
+      <div className="mb-6">
+        <StatGrid
+          stats={[
+            { label: "Assigned projects", value: dashboard.totals.assignedProjects },
+            { label: "Comments you submitted", value: dashboard.totals.commentsSubmitted },
+            { label: "Open feedback in your projects", value: dashboard.totals.openFeedback },
+          ]}
+        />
+      </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -248,6 +297,14 @@ export async function ReviewerProfileScreen({ user }: { user: CurrentUser }) {
             ) : (
               <p className="text-sm text-zinc-500">You are not assigned to any project yet.</p>
             )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Change password</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ChangePasswordForm />
           </CardContent>
         </Card>
       </div>
