@@ -12,3 +12,11 @@ export const loginSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+export type LoginFormValues = z.input<typeof loginSchema>;
+
+/**
+ * The ONLY message shown when login fails, whatever the reason (unknown email,
+ * wrong password, wrong role). A single message avoids revealing which
+ * accounts exist or which role an account has.
+ */
+export const LOGIN_FAILED_MESSAGE = "Invalid email, password or role for this account.";
