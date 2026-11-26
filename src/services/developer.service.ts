@@ -10,6 +10,7 @@ import {
   pullRequestScope,
 } from "@/authorization/policies";
 import type { CreateUserInput, UpdateUserInput } from "@/validations/developer.schema";
+import { RECURRING_THRESHOLD } from "@/services/feedback-analysis.service";
 
 /**
  * Users (developers and reviewers)
@@ -62,6 +63,116 @@ export async function updateUser(
   } catch (error) {
     rethrowPrismaError(error, { unique: EMAIL_TAKEN, notFound: "User was not found." });
   }
+}
+
+export type RecurringCategoryBadge = {
+  categoryId: string;
+  categoryName: string;
+  distinctPullRequestCount: number;
+};
+
+export type DeveloperOverview = {
+  id: string;
+  name: string;
+  email: string;
+  pullRequestCount: number;
+  reviewCommentCount: number;
+  /** Categories with feedback in >= RECURRING_THRESHOLD different PRs (N/A excluded). */
+  recurringCategories: RecurringCategoryBadge[];
+};
+
+/**
+ * Developers list.
+ * ADMIN: every developer. REVIEWER: developers in the reviewer's projects, and
+ * all counts only include PRs from those projects. DEVELOPER: not allowed.
+ * Uses three queries in total (not one per developer).
+ */
+export async function listDevelopersOverview(actor: Actor): Promise<DeveloperOverview[]> {
+  if (actor.role === "DEVELOPER") throw forbidden("Developers cannot list other developers.");
+
+  const developers = await db.user.findMany({
+    where: {
+      role: "DEVELOPER",
+      ...(isAdmin(actor) ? {} : { projectMemberships: { some: { project: projectScope(actor) } } }),
+    },
+    select: { id: true, name: true, email: true },
+    orderBy: { name: "asc" },
+  });
+  const ids = developers.map((d) => d.id);
+  const inScope: Prisma.PullRequestWhereInput = { AND: [pullRequestScope(actor), { developerId: { in: ids } }] };
+
+  const [prCounts, comments] = await Promise.all([
+    db.pullRequest.groupBy({ by: ["developerId"], where: inScope, _count: { _all: true } }),
+    db.reviewComment.findMany({
+      where: { pullRequest: inScope },
+      select: {
+        status: true,
+        pullRequestId: true,
+        category: { select: { id: true, name: true } },
+        pullRequest: { select: { developerId: true } },
+      },
+    }),
+  ]);
+
+  const prCountBy = new Map(prCounts.map((row) => [row.developerId, row._count._all]));
+  const commentCountBy = new Map<string, number>();
+  // developerId -> categoryId -> { name, set of PR ids }
+  const categoriesBy = new Map<string, Map<string, { name: string; prs: Set<string> }>>();
+
+  for (const c of comments) {
+    const devId = c.pullRequest.developerId;
+    commentCountBy.set(devId, (commentCountBy.get(devId) ?? 0) + 1);
+    if (c.status === "NOT_APPLICABLE") continue; // same rule as recurring detection
+    const byCategory = categoriesBy.get(devId) ?? new Map();
+    const entry = byCategory.get(c.category.id) ?? { name: c.category.name, prs: new Set<string>() };
+    entry.prs.add(c.pullRequestId);
+    byCategory.set(c.category.id, entry);
+    categoriesBy.set(devId, byCategory);
+  }
+
+  return developers.map((d) => ({
+    ...d,
+    pullRequestCount: prCountBy.get(d.id) ?? 0,
+    reviewCommentCount: commentCountBy.get(d.id) ?? 0,
+    recurringCategories: [...(categoriesBy.get(d.id)?.entries() ?? [])]
+      .filter(([, v]) => v.prs.size >= RECURRING_THRESHOLD)
+      .map(([categoryId, v]) => ({ categoryId, categoryName: v.name, distinctPullRequestCount: v.prs.size }))
+      .sort((a, b) => b.distinctPullRequestCount - a.distinctPullRequestCount || a.categoryName.localeCompare(b.categoryName)),
+  }));
+}
+
+export type ReviewerOverview = {
+  id: string;
+  name: string;
+  email: string;
+  projects: { id: string; name: string }[];
+  commentsWritten: number;
+};
+
+/** Admin "Reviewers" page. */
+export async function listReviewersOverview(actor: Actor): Promise<ReviewerOverview[]> {
+  if (!isAdmin(actor)) throw forbidden("Only admins can list reviewers.");
+  const reviewers = await db.user.findMany({
+    where: { role: "REVIEWER" },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      projectMemberships: {
+        select: { project: { select: { id: true, name: true } } },
+        orderBy: { project: { name: "asc" } },
+      },
+      _count: { select: { reviewComments: true } },
+    },
+    orderBy: { name: "asc" },
+  });
+  return reviewers.map((r) => ({
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    projects: r.projectMemberships.map((m) => m.project),
+    commentsWritten: r._count.reviewComments,
+  }));
 }
 
 export async function listUsers(actor: Actor, role?: Role): Promise<SafeUser[]> {
