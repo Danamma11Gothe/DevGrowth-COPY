@@ -18,6 +18,13 @@ export function formatDate(value: Date | string): string {
   return dateFormat.format(new Date(value));
 }
 
+const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+
+/** "2026-09" -> "Sep 2026" */
+export function formatMonth(month: string): string {
+  return monthFormat.format(new Date(`${month}-01T00:00:00.000Z`));
+}
+
 /** "CHANGES_REQUESTED" -> "Changes requested" */
 export function humanize(value: string): string {
   const text = value.replace(/_/g, " ").toLowerCase();
