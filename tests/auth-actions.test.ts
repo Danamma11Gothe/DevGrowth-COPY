@@ -11,9 +11,20 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
 }));
+// The request headers (the client IP is part of the rate-limit key).
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7" }),
+}));
 
 import { loginAction, logoutAction } from "@/actions/auth.actions";
 import { LOGIN_FAILED_MESSAGE } from "@/validations/auth.schema";
+import {
+  loginAttemptKey,
+  MAX_FAILED_ATTEMPTS,
+  recordLoginFailure,
+  resetLoginRateLimit,
+  TOO_MANY_ATTEMPTS_MESSAGE,
+} from "@/auth/login-rate-limit";
 
 class CredentialsSignin extends Error {
   name = "CredentialsSignin";
@@ -24,6 +35,7 @@ const valid = { email: "  Dana@Example.com ", password: "secret-pass", role: "DE
 beforeEach(() => {
   authMock.signIn.mockReset();
   authMock.signOut.mockReset();
+  resetLoginRateLimit();
 });
 
 describe("loginAction", () => {
@@ -57,6 +69,24 @@ describe("loginAction", () => {
       expect(await loginAction(bad)).toEqual({ success: false, error: LOGIN_FAILED_MESSAGE });
     }
     expect(authMock.signIn).not.toHaveBeenCalled();
+  });
+
+  it("when the email + IP is rate limited, refuses with the generic 'too many' message and never calls signIn", async () => {
+    const key = loginAttemptKey("dana@example.com", "203.0.113.7");
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) recordLoginFailure(key);
+
+    expect(await loginAction(valid)).toEqual({ success: false, error: TOO_MANY_ATTEMPTS_MESSAGE });
+    expect(authMock.signIn).not.toHaveBeenCalled();
+    // the message must not hint at the account
+    expect(TOO_MANY_ATTEMPTS_MESSAGE).not.toMatch(/dana|exist|account|password|role/i);
+  });
+
+  it("a different IP for the same email is not blocked", async () => {
+    const otherIp = loginAttemptKey("dana@example.com", "198.51.100.1");
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) recordLoginFailure(otherIp);
+    authMock.signIn.mockRejectedValue(new CredentialsSignin());
+    expect(await loginAction(valid)).toEqual({ success: false, error: LOGIN_FAILED_MESSAGE });
+    expect(authMock.signIn).toHaveBeenCalledTimes(1);
   });
 });
 
