@@ -1,5 +1,6 @@
 import type { Role } from "@prisma/client";
 import type { Actor } from "@/types/actor";
+import { ROLE_HOME } from "@/authorization/role-paths";
 
 /**
  * Fake replacements for src/authorization/guards.ts used in action tests.
@@ -25,7 +26,7 @@ export async function requireUser(): Promise<Actor> {
 export async function requireRole(allowed: Role[]): Promise<Actor> {
   const actor = await requireUser();
   if (!allowed.includes(actor.role)) {
-    throw new Error(`NEXT_REDIRECT:/${actor.role.toLowerCase()}`);
+    throw new Error(`NEXT_REDIRECT:${ROLE_HOME[actor.role]}`);
   }
   return actor;
 }

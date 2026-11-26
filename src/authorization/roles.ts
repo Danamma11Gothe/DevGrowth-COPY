@@ -6,8 +6,6 @@ export function hasRole(userRole: Role | undefined, allowed: Role[]): boolean {
   return userRole !== undefined && allowed.includes(userRole);
 }
 
-export const ROLE_HOME: Record<Role, string> = {
-  ADMIN: "/admin",
-  DEVELOPER: "/developer",
-  REVIEWER: "/reviewer",
-};
+// ROLE_HOME now lives in the edge-safe role-paths.ts (middleware needs it
+// without loading Prisma). Re-exported here so existing imports keep working.
+export { ROLE_HOME } from "@/authorization/role-paths";
