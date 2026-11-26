@@ -225,12 +225,12 @@ export const IMPROVEMENT_TREND_NOTE =
   "A month with zero feedback only means no comments in that category were recorded that month; " +
   "it is not proof that the underlying issue has gone away.";
 
-function monthKey(date: Date): string {
+export function monthKey(date: Date): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 /** All "YYYY-MM" keys from `from` to `to`, inclusive. */
-function monthRange(from: Date, to: Date): string[] {
+export function monthRange(from: Date, to: Date): string[] {
   const months: string[] = [];
   const cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), 1));
   const end = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), 1));
