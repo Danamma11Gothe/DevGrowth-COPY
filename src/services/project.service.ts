@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { Actor } from "@/types/actor";
 import { badRequest, conflict, forbidden, notFound, rethrowPrismaError } from "@/lib/errors";
-import { assertCanReadProject, isAdmin } from "@/authorization/policies";
+import { assertCanReadProject, isAdmin, projectScope } from "@/authorization/policies";
 import type {
   CreateProjectInput,
   ProjectMemberInput,
@@ -40,6 +40,87 @@ function assertAdmin(actor: Actor, message: string): void {
 }
 
 const UNIQUE_NAME = "A project with this name already exists.";
+
+/**
+ * Project "status" is NOT stored in the database (D2). It is DERIVED:
+ * "ACTIVE" when the project has at least one PR that is still being worked on.
+ */
+export const ACTIVE_PR_STATUSES = ["OPEN", "IN_REVIEW", "CHANGES_REQUESTED"] as const;
+
+export type DerivedProjectStatus = "ACTIVE" | "IDLE";
+
+export type ProjectOverview = {
+  id: string;
+  name: string;
+  description: string | null;
+  developerCount: number;
+  pullRequestCount: number;
+  /** Derived from pull request statuses, not stored. */
+  status: DerivedProjectStatus;
+};
+
+const overviewSelect = {
+  id: true,
+  name: true,
+  description: true,
+  _count: {
+    select: {
+      members: { where: { user: { role: "DEVELOPER" } } },
+      pullRequests: true,
+    },
+  },
+  // one active PR is enough to call the project active
+  pullRequests: {
+    where: { status: { in: [...ACTIVE_PR_STATUSES] } },
+    select: { id: true },
+    take: 1,
+  },
+} satisfies Prisma.ProjectSelect;
+
+function toOverview(project: Prisma.ProjectGetPayload<{ select: typeof overviewSelect }>): ProjectOverview {
+  return {
+    id: project.id,
+    name: project.name,
+    description: project.description,
+    developerCount: project._count.members,
+    pullRequestCount: project._count.pullRequests,
+    status: project.pullRequests.length > 0 ? "ACTIVE" : "IDLE",
+  };
+}
+
+/** Projects list page: admins see all, everyone else only their own projects. */
+export async function listProjectOverview(actor: Actor): Promise<ProjectOverview[]> {
+  const projects = await db.project.findMany({
+    where: projectScope(actor),
+    select: overviewSelect,
+    orderBy: { name: "asc" },
+  });
+  return projects.map(toOverview);
+}
+
+/** One project with the same derived fields (404 for non-members). */
+export async function getProjectOverview(actor: Actor, projectId: string): Promise<ProjectOverview> {
+  await assertCanReadProject(db, actor, projectId);
+  const project = await db.project.findUnique({ where: { id: projectId }, select: overviewSelect });
+  if (!project) throw notFound("Project");
+  return toOverview(project);
+}
+
+/** Admin "Add member" dropdown: developers and reviewers not yet in the project. */
+export async function listMemberCandidates(
+  actor: Actor,
+  projectId: string
+): Promise<{ id: string; name: string; role: Prisma.UserGetPayload<{ select: { role: true } }>["role"] }[]> {
+  assertAdmin(actor, "Only admins can manage project members.");
+  return db.user.findMany({
+    where: {
+      role: { in: ["DEVELOPER", "REVIEWER"] },
+      projectMemberships: { none: { projectId } },
+    },
+    select: { id: true, name: true, role: true },
+    orderBy: [{ role: "asc" }, { name: "asc" }],
+  });
+}
 
 export async function listProjects(actor: Actor): Promise<ProjectSummary[]> {
   return db.project.findMany({
