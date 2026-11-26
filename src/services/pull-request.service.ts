@@ -206,6 +206,35 @@ export async function listPullRequests(
   });
 }
 
+export type PullRequestFormOptions = {
+  id: string;
+  name: string;
+  developers: { id: string; name: string }[];
+}[];
+
+/**
+ * Options for the "New pull request" form.
+ * ADMIN: every project, each with its developer members.
+ * DEVELOPER: only their own projects, and only themself as developer.
+ */
+export async function listPullRequestFormOptions(actor: Actor): Promise<PullRequestFormOptions> {
+  if (actor.role === "REVIEWER") throw forbidden("Reviewers cannot create pull requests.");
+  const projects = await db.project.findMany({
+    where: isAdmin(actor) ? {} : { members: { some: { userId: actor.id } } },
+    select: {
+      id: true,
+      name: true,
+      members: {
+        where: isAdmin(actor) ? { user: { role: "DEVELOPER" } } : { userId: actor.id },
+        select: { user: { select: { id: true, name: true } } },
+        orderBy: { user: { name: "asc" } },
+      },
+    },
+    orderBy: { name: "asc" },
+  });
+  return projects.map((p) => ({ id: p.id, name: p.name, developers: p.members.map((m) => m.user) }));
+}
+
 export async function deletePullRequest(actor: Actor, id: string): Promise<{ id: string }> {
   if (!isAdmin(actor)) throw forbidden("Only admins can delete pull requests.");
   try {

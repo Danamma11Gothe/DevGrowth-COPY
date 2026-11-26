@@ -9,7 +9,12 @@ import {
   pullRequestScope,
   type DbClient,
 } from "@/authorization/policies";
-import { checkStatusTransition, type StatusChanger } from "@/services/comment-status";
+import type { CommentStatus } from "@prisma/client";
+import {
+  allowedTransitions,
+  checkStatusTransition,
+  type StatusChanger,
+} from "@/services/comment-status";
 import {
   analyzeRecurringFeedback,
   type RecurringFeedbackResult,
@@ -243,6 +248,53 @@ export async function changeReviewCommentStatus(
     );
     return { comment, analysis };
   });
+}
+
+export type ReviewThreadComment = ReviewCommentView & {
+  /** Statuses the current user may move this comment to (from the transition table). */
+  allowedStatuses: CommentStatus[];
+  /** The current user may edit the text/category/severity. */
+  canEdit: boolean;
+};
+
+export type ReviewThread = {
+  pullRequestId: string;
+  /** The current user may add comments (admin, or a reviewer on the project). */
+  canComment: boolean;
+  comments: ReviewThreadComment[];
+};
+
+/**
+ * All comments of one PR, with per-comment permissions for the current user.
+ * The UI uses these flags to show ONLY the buttons the user may press; the
+ * server actions still re-check everything.
+ */
+export async function getReviewThread(actor: Actor, pullRequestId: string): Promise<ReviewThread> {
+  const pr = await db.pullRequest.findUnique({
+    where: { id: pullRequestId },
+    select: { id: true, projectId: true, developerId: true },
+  });
+  if (!pr || !(await canReadPullRequest(db, actor, pr))) throw notFound("Pull request");
+
+  const [changers, comments] = await Promise.all([
+    statusChangersFor(db, actor, pr),
+    db.reviewComment.findMany({
+      where: { pullRequestId },
+      select: { ...commentSelect, reviewerId: true },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+  const isProjectReviewer = changers.includes("PROJECT_REVIEWER");
+
+  return {
+    pullRequestId,
+    canComment: isAdmin(actor) || isProjectReviewer,
+    comments: comments.map(({ reviewerId, ...comment }) => ({
+      ...comment,
+      allowedStatuses: allowedTransitions(comment.status, changers),
+      canEdit: isAdmin(actor) || (isProjectReviewer && reviewerId === actor.id),
+    })),
+  };
 }
 
 export async function deleteReviewComment(

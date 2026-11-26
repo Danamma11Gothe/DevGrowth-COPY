@@ -60,6 +60,24 @@ export const COMMENT_STATUS_LABELS: Record<CommentStatus, string> = {
 
 export type TransitionCheck = { allowed: true } | { allowed: false; reason: string };
 
+const ALL_STATUSES: CommentStatus[] = ["OPEN", "RESOLVED", "DISPUTED", "NOT_APPLICABLE"];
+
+/** Target statuses this actor may move a comment to (used to show only valid buttons). */
+export function allowedTransitions(
+  from: CommentStatus,
+  changers: readonly StatusChanger[]
+): CommentStatus[] {
+  return ALL_STATUSES.filter((to) => checkStatusTransition(from, to, changers).allowed);
+}
+
+/** Button text for "move to this status". */
+export const TRANSITION_ACTION_LABELS: Record<CommentStatus, string> = {
+  OPEN: "Reopen",
+  RESOLVED: "Resolve",
+  DISPUTED: "Dispute",
+  NOT_APPLICABLE: "Mark not applicable",
+};
+
 /** Pure function: no database, easy to unit test. */
 export function checkStatusTransition(
   from: CommentStatus,

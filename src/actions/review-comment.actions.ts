@@ -14,9 +14,21 @@ import {
   changeReviewCommentStatus,
   createReviewComment,
   deleteReviewComment,
+  getReviewThread,
   updateReviewComment,
+  type ReviewThread,
   type SavedReviewComment,
 } from "@/services/review-comment.service";
+import { z } from "zod";
+import { idField } from "@/validations/common";
+
+const reviewThreadSchema = z.object({ pullRequestId: idField("Pull request") });
+
+/** Comments of one PR with the current user's permissions (read; used by TanStack Query). */
+export async function getReviewThreadAction(input: unknown): Promise<ActionResult<ReviewThread>> {
+  const actor = await requireUser();
+  return handleAction(reviewThreadSchema, input, ({ pullRequestId }) => getReviewThread(actor, pullRequestId));
+}
 
 /** Pages that show review comments. reviewerId is never taken from the client. */
 const commentPaths = (pullRequestId: string) => [
