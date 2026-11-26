@@ -61,8 +61,8 @@ describe("loginAction", () => {
 });
 
 describe("logoutAction", () => {
-  it("signs out and redirects to /login", async () => {
-    await logoutAction();
-    expect(authMock.signOut).toHaveBeenCalledWith({ redirectTo: "/login" });
+  it("clears the session and redirects to /login", async () => {
+    await expect(logoutAction()).rejects.toThrow("NEXT_REDIRECT:/login");
+    expect(authMock.signOut).toHaveBeenCalledWith({ redirect: false });
   });
 });

@@ -42,5 +42,6 @@ export async function loginAction(input: unknown): Promise<LoginFailure> {
 
 /** Deletes the session cookie and goes back to the login page. */
 export async function logoutAction(): Promise<void> {
-  await signOut({ redirectTo: LOGIN_PATH });
+  await signOut({ redirect: false });
+  redirect(LOGIN_PATH);
 }
