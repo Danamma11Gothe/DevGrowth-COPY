@@ -3,6 +3,9 @@
 import { requireRole, requireUser } from "@/authorization/guards";
 import { handleAction, runAction } from "@/lib/action";
 import { revalidateOnSuccess } from "@/lib/revalidate";
+
+/** Resources appear on the library page and in recommendations elsewhere. */
+const resourcePaths = () => ["/learning-resources", "/dashboard", "/recurring-issues", "/team-insights", "/profile"];
 import type { ActionResult } from "@/types/action-result";
 import {
   createLearningResourceSchema,
@@ -27,7 +30,7 @@ export async function createLearningResourceAction(
   const result = await handleAction(createLearningResourceSchema, input, (data) =>
     createLearningResource(actor, data)
   );
-  return revalidateOnSuccess(result, () => ["/learning-resources"]);
+  return revalidateOnSuccess(result, resourcePaths);
 }
 
 export async function updateLearningResourceAction(
@@ -37,7 +40,7 @@ export async function updateLearningResourceAction(
   const result = await handleAction(updateLearningResourceSchema, input, (data) =>
     updateLearningResource(actor, data)
   );
-  return revalidateOnSuccess(result, () => ["/learning-resources"]);
+  return revalidateOnSuccess(result, resourcePaths);
 }
 
 export async function deleteLearningResourceAction(
@@ -47,7 +50,7 @@ export async function deleteLearningResourceAction(
   const result = await handleAction(learningResourceIdSchema, input, ({ id }) =>
     deleteLearningResource(actor, id)
   );
-  return revalidateOnSuccess(result, () => ["/learning-resources"]);
+  return revalidateOnSuccess(result, resourcePaths);
 }
 
 export async function listLearningResourcesAction(
