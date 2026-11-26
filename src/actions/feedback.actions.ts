@@ -12,6 +12,17 @@ import {
   type ImprovementTrend,
   type LearningRecommendations,
 } from "@/services/feedback-analysis.service";
+import { listFeedback, type FeedbackPage } from "@/services/feedback-list.service";
+import { feedbackFiltersSchema } from "@/validations/feedback-list.schema";
+
+/**
+ * Review Feedback table (used by the client table through TanStack Query).
+ * Scoping by role happens in the service; the filters can only narrow it.
+ */
+export async function listFeedbackAction(input: unknown): Promise<ActionResult<FeedbackPage>> {
+  const actor = await requireUser();
+  return handleAction(feedbackFiltersSchema, input, (filters) => listFeedback(actor, filters));
+}
 
 /*
  * Read-only feedback analytics for one developer.
