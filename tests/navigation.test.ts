@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Role } from "@prisma/client";
 import { ROLE_HOME } from "@/authorization/role-paths";
@@ -70,6 +72,13 @@ describe("navigation config", () => {
       expect(href.slice(prefix.length), href).toMatch(/^[a-z-]+$/);
     }
     expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  it.each(ROLES)("%s: every nav item has a real page (no placeholders left)", (role) => {
+    const missing = getNavItems(role)
+      .map((i) => i.href)
+      .filter((href) => !existsSync(path.resolve(__dirname, "..", "src", "app", `.${href}`, "page.tsx")));
+    expect(missing).toEqual([]);
   });
 
   it("findNavItem only finds items in the given role's list", () => {
