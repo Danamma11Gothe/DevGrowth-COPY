@@ -77,7 +77,9 @@ describe("user service", () => {
   it("a developer can edit their own profile but not another developer's", async () => {
     const dev = await makeUser("DEVELOPER");
     const other = await makeUser("DEVELOPER");
-    const me = await updateUser(dev, { id: dev.id, name: "New Name", email: "new@test.local" });
+    // name-only edit (keeping the same email) needs no password; email changes are tested in account.test.ts
+    const { email } = await db.user.findUniqueOrThrow({ where: { id: dev.id } });
+    const me = await updateUser(dev, { id: dev.id, name: "New Name", email });
     expect(me.name).toBe("New Name");
     await expect(
       updateUser(dev, { id: other.id, name: "Hacked", email: "hacked@test.local" })

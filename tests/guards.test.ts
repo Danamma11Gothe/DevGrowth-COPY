@@ -50,6 +50,21 @@ describe("requireUser", () => {
   });
 });
 
+describe("role change takes effect on the next request", () => {
+  it("after an admin changes a user's role, that user's old session is ended", async () => {
+    const { changeUserRole } = await import("@/services/account.service");
+    const admin = await makeUser("ADMIN");
+    const reviewer = await makeUser("REVIEWER");
+    session.current = { user: { id: reviewer.id, role: "REVIEWER" } }; // logged in as reviewer
+    await expect(requireRole(["REVIEWER"])).resolves.toMatchObject({ id: reviewer.id });
+
+    await changeUserRole(admin, { userId: reviewer.id, role: "DEVELOPER" });
+
+    // same (old) cookie, next request:
+    await expect(requireRole(["REVIEWER"])).rejects.toThrow("NEXT_REDIRECT:/session-ended");
+  });
+});
+
 describe("requireRole", () => {
   it("lets an allowed role through", async () => {
     const admin = await makeUser("ADMIN");

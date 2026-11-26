@@ -2,7 +2,8 @@ import type { Prisma, Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hashPassword } from "@/auth/password";
 import type { Actor } from "@/types/actor";
-import { forbidden, notFound, rethrowPrismaError } from "@/lib/errors";
+import { AppError, forbidden, notFound, rethrowPrismaError } from "@/lib/errors";
+import { isCurrentPassword } from "@/services/account.service";
 import {
   assertCanViewUser,
   isAdmin,
@@ -17,6 +18,7 @@ import { RECURRING_THRESHOLD } from "@/services/feedback-analysis.service";
  * --------------------------------
  * - create: ADMIN only (DEVELOPER or REVIEWER role, initial password is hashed)
  * - edit name/email: ADMIN for anyone; any user for THEMSELF only
+ *   (changing your own email requires your current password)
  * - view profile: ADMIN, the user themself, or a REVIEWER sharing a project
  *   (a reviewer only sees projects, PRs and feedback from THEIR projects;
  *   anyone else gets "not found")
@@ -53,11 +55,25 @@ export async function createUser(actor: Actor, data: CreateUserInput): Promise<S
 
 export async function updateUser(
   actor: Actor,
-  { id, ...data }: UpdateUserInput
+  { id, currentPassword, ...data }: UpdateUserInput
 ): Promise<SafeUser> {
   if (!isAdmin(actor) && actor.id !== id) {
     throw forbidden("You can only edit your own profile.");
   }
+
+  // Changing YOUR OWN email (your login name) requires your current password.
+  // Name-only edits, and admins editing other users, do not.
+  if (actor.id === id) {
+    const current = await db.user.findUnique({ where: { id }, select: { email: true } });
+    if (!current) throw notFound("User");
+    if (current.email !== data.email && !(await isCurrentPassword(id, currentPassword))) {
+      const message = currentPassword
+        ? "Your current password is incorrect."
+        : "Enter your current password to change your email.";
+      throw new AppError("BAD_REQUEST", message, { currentPassword: [message] });
+    }
+  }
+
   try {
     return await db.user.update({ where: { id }, data, select: safeUserSelect });
   } catch (error) {

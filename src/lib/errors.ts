@@ -8,11 +8,14 @@ export type AppErrorCode = "NOT_FOUND" | "FORBIDDEN" | "CONFLICT" | "BAD_REQUEST
  */
 export class AppError extends Error {
   readonly code: AppErrorCode;
+  /** Optional per-field messages, shown under the matching form fields. */
+  readonly fieldErrors?: Record<string, string[]>;
 
-  constructor(code: AppErrorCode, message: string) {
+  constructor(code: AppErrorCode, message: string, fieldErrors?: Record<string, string[]>) {
     super(message);
     this.name = "AppError";
     this.code = code;
+    this.fieldErrors = fieldErrors;
   }
 }
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ActionResult } from "@/types/action-result";
-import { toUserMessage } from "@/lib/errors";
+import { AppError, toUserMessage } from "@/lib/errors";
 
 /**
  * Shared body of every server action (AFTER the auth guard has run):
@@ -36,6 +36,9 @@ export async function runAction<T>(run: () => Promise<T>): Promise<ActionResult<
   try {
     return { success: true, data: await run() };
   } catch (error) {
+    if (error instanceof AppError && error.fieldErrors) {
+      return { success: false, error: error.message, fieldErrors: error.fieldErrors };
+    }
     return { success: false, error: toUserMessage(error) };
   }
 }
