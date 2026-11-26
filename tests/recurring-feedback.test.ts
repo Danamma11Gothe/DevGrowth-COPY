@@ -147,6 +147,6 @@ describe("recurring feedback detection", () => {
   it("feedback summary is visible to the developer but not to other developers", async () => {
     const { dev, otherDev } = await makeWorld();
     await expect(getDeveloperFeedbackSummary(dev, dev.id)).resolves.toMatchObject({ recurringCategoryCount: 0 });
-    await expect(getDeveloperFeedbackSummary(otherDev, dev.id)).rejects.toThrow(/only view your own/);
+    await expect(getDeveloperFeedbackSummary(otherDev, dev.id)).rejects.toThrow("User was not found.");
   });
 });

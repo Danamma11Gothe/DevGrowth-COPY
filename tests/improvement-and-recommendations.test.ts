@@ -134,7 +134,7 @@ describe("feedback actions", () => {
     const { dev, otherDev } = await makeWorld();
     setActor(otherDev);
     const result = await getDeveloperLearningRecommendationsAction({ userId: dev.id });
-    expect(result).toEqual({ success: false, error: "You can only view your own profile and feedback." });
+    expect(result).toEqual({ success: false, error: "User was not found." });
   });
 
   it("validates the userId", async () => {

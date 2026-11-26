@@ -76,7 +76,8 @@ describe("adding review comments", () => {
 
   it("reviewers outside the project and developers cannot add comments", async () => {
     const { outsiderReviewer, dev, input } = await setup();
-    await expect(createReviewComment(outsiderReviewer, input())).rejects.toThrow(/reviewers on this project/);
+    // outsider cannot see the PR -> 404; the PR's developer can see it but cannot comment -> forbidden
+    await expect(createReviewComment(outsiderReviewer, input())).rejects.toThrow("Pull request was not found.");
     await expect(createReviewComment(dev, input())).rejects.toThrow(/reviewers on this project/);
   });
 
@@ -162,7 +163,7 @@ describe("status changes (service)", () => {
     const { reviewer, dev, otherDev, input } = await setup();
     const { comment } = await createReviewComment(reviewer, input());
     await expect(changeReviewCommentStatus(otherDev, { id: comment.id, status: "DISPUTED" })).rejects.toThrow(
-      "You do not have access to this review comment."
+      "Review comment was not found."
     );
     const { comment: disputed } = await changeReviewCommentStatus(dev, { id: comment.id, status: "DISPUTED" });
     expect(disputed.status).toBe("DISPUTED");
@@ -202,7 +203,7 @@ describe("status changes (service)", () => {
     const { comment } = await createReviewComment(reviewer, input());
     await expect(
       changeReviewCommentStatus(outsiderReviewer, { id: comment.id, status: "RESOLVED" })
-    ).rejects.toThrow("You do not have access to this review comment.");
+    ).rejects.toThrow("Review comment was not found.");
   });
 });
 

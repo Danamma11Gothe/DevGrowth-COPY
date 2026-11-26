@@ -2,7 +2,13 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { Actor } from "@/types/actor";
 import { badRequest, forbidden, notFound } from "@/lib/errors";
-import { isAdmin, isProjectMember, type DbClient } from "@/authorization/policies";
+import {
+  canReadPullRequest,
+  isAdmin,
+  isProjectMember,
+  pullRequestScope,
+  type DbClient,
+} from "@/authorization/policies";
 import { checkStatusTransition, type StatusChanger } from "@/services/comment-status";
 import {
   analyzeRecurringFeedback,
@@ -88,7 +94,7 @@ export async function createReviewComment(
       where: { id: data.pullRequestId },
       select: { id: true, projectId: true, developerId: true },
     });
-    if (!pr) throw notFound("Pull request");
+    if (!pr || !(await canReadPullRequest(tx, actor, pr))) throw notFound("Pull request");
     if (!isAdmin(actor) && !(await isReviewerFor(tx, actor, pr.projectId))) {
       throw forbidden("Only admins and reviewers on this project can add review comments.");
     }
@@ -112,7 +118,12 @@ export async function createReviewComment(
     });
 
     // 3. Recurring-feedback analysis (sees the new comment: same transaction)
-    const analysis = await analyzeRecurringFeedback(tx, pr.developerId, data.categoryId);
+    const analysis = await analyzeRecurringFeedback(
+      tx,
+      pr.developerId,
+      data.categoryId,
+      pullRequestScope(actor)
+    );
     return { comment, analysis };
   });
 }
@@ -124,6 +135,9 @@ async function assertCanEditComment(
   comment: Awaited<ReturnType<typeof loadComment>>
 ): Promise<void> {
   if (isAdmin(actor)) return;
+  if (!(await canReadPullRequest(client, actor, comment.pullRequest))) {
+    throw notFound("Review comment");
+  }
   if (comment.reviewerId === actor.id && (await isReviewerFor(client, actor, comment.pullRequest.projectId))) {
     return;
   }
@@ -169,7 +183,8 @@ export async function updateReviewComment(
     const analysis = await analyzeRecurringFeedback(
       tx,
       existing.pullRequest.developerId,
-      data.categoryId
+      data.categoryId,
+      pullRequestScope(actor)
     );
     return { comment, analysis };
   });
@@ -196,7 +211,8 @@ export async function changeReviewCommentStatus(
     const existing = await loadComment(tx, id);
     const changers = await statusChangersFor(tx, actor, existing.pullRequest);
     if (changers.length === 0) {
-      throw forbidden("You do not have access to this review comment.");
+      // No relation to this comment at all: do not confirm that it exists.
+      throw notFound("Review comment");
     }
 
     const check = checkStatusTransition(existing.status, status, changers);
@@ -222,7 +238,8 @@ export async function changeReviewCommentStatus(
     const analysis = await analyzeRecurringFeedback(
       tx,
       existing.pullRequest.developerId,
-      existing.categoryId
+      existing.categoryId,
+      pullRequestScope(actor)
     );
     return { comment, analysis };
   });

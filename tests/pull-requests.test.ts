@@ -101,7 +101,8 @@ describe("pull request service", () => {
     const edit = { id: pr.id, title: "Renamed", description: null, status: "IN_REVIEW" as const };
 
     expect((await updatePullRequest(dev, edit)).title).toBe("Renamed");
-    await expect(updatePullRequest(otherDev, edit)).rejects.toThrow("You cannot change this pull request.");
+    // otherDev cannot even see it -> 404; the reviewer can see it but not edit -> forbidden
+    await expect(updatePullRequest(otherDev, edit)).rejects.toThrow("Pull request was not found.");
     await expect(updatePullRequest(reviewer, edit)).rejects.toThrow("You cannot change this pull request.");
   });
 
@@ -111,7 +112,7 @@ describe("pull request service", () => {
     const updated = await updatePullRequestStatus(reviewer, { id: pr.id, status: "CHANGES_REQUESTED" });
     expect(updated.status).toBe("CHANGES_REQUESTED");
     await expect(updatePullRequestStatus(outsiderReviewer, { id: pr.id, status: "MERGED" })).rejects.toThrow(
-      "You cannot change this pull request."
+      "Pull request was not found."
     );
   });
 
@@ -124,8 +125,8 @@ describe("pull request service", () => {
     expect(details.reviewComments).toHaveLength(1);
     await expect(getPullRequestDetails(admin, pr.id)).resolves.toBeTruthy();
     await expect(getPullRequestDetails(reviewer, pr.id)).resolves.toBeTruthy();
-    await expect(getPullRequestDetails(otherDev, pr.id)).rejects.toThrow("You do not have access to this pull request.");
-    await expect(getPullRequestDetails(outsiderReviewer, pr.id)).rejects.toThrow(/do not have access/);
+    await expect(getPullRequestDetails(otherDev, pr.id)).rejects.toThrow("Pull request was not found.");
+    await expect(getPullRequestDetails(outsiderReviewer, pr.id)).rejects.toThrow("Pull request was not found.");
     await expect(getPullRequestDetails(admin, "missing")).rejects.toThrow("Pull request was not found.");
   });
 

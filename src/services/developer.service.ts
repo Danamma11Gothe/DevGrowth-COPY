@@ -3,7 +3,12 @@ import { db } from "@/lib/db";
 import { hashPassword } from "@/auth/password";
 import type { Actor } from "@/types/actor";
 import { forbidden, notFound, rethrowPrismaError } from "@/lib/errors";
-import { assertCanViewUser, isAdmin } from "@/authorization/policies";
+import {
+  assertCanViewUser,
+  isAdmin,
+  projectScope,
+  pullRequestScope,
+} from "@/authorization/policies";
 import type { CreateUserInput, UpdateUserInput } from "@/validations/developer.schema";
 
 /**
@@ -12,6 +17,8 @@ import type { CreateUserInput, UpdateUserInput } from "@/validations/developer.s
  * - create: ADMIN only (DEVELOPER or REVIEWER role, initial password is hashed)
  * - edit name/email: ADMIN for anyone; any user for THEMSELF only
  * - view profile: ADMIN, the user themself, or a REVIEWER sharing a project
+ *   (a reviewer only sees projects, PRs and feedback from THEIR projects;
+ *   anyone else gets "not found")
  * - list users: ADMIN only
  *
  * passwordHash is never selected, so it can never leave this file.
@@ -98,21 +105,25 @@ export type UserProfile = SafeUser & {
 export async function getUserProfile(actor: Actor, userId: string): Promise<UserProfile> {
   await assertCanViewUser(db, actor, userId);
 
+  // A reviewer only sees what happened in projects they are a member of.
+  const prScope = pullRequestScope(actor);
+
   const user = await db.user.findUnique({
     where: { id: userId },
     select: {
       ...safeUserSelect,
       projectMemberships: {
+        where: { project: projectScope(actor) },
         select: { project: { select: { id: true, name: true } } },
         orderBy: { project: { name: "asc" } },
       },
-      _count: { select: { pullRequests: true } },
+      _count: { select: { pullRequests: { where: prScope } } },
     },
   });
   if (!user) throw notFound("User");
 
   const feedbackHistory = await db.reviewComment.findMany({
-    where: { pullRequest: { developerId: userId } },
+    where: { pullRequest: { AND: [{ developerId: userId }, prScope] } },
     select: feedbackSelect,
     orderBy: { createdAt: "desc" },
   });

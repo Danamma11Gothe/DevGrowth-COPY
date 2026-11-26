@@ -1,8 +1,8 @@
-import type { CommentStatus, ResourceType } from "@prisma/client";
+import type { CommentStatus, Prisma, ResourceType } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { Actor } from "@/types/actor";
 import { notFound } from "@/lib/errors";
-import { assertCanViewUser, type DbClient } from "@/authorization/policies";
+import { assertCanViewUser, pullRequestScope, type DbClient } from "@/authorization/policies";
 
 /**
  * Feedback analysis
@@ -135,7 +135,9 @@ export function summarizeCategoryFeedback(
 export async function analyzeRecurringFeedback(
   client: DbClient,
   developerId: string,
-  categoryId: string
+  categoryId: string,
+  /** Extra pull-request filter, e.g. pullRequestScope(actor) for a reviewer. */
+  scope: Prisma.PullRequestWhereInput = {}
 ): Promise<RecurringFeedbackResult> {
   const category = await client.mistakeCategory.findUnique({
     where: { id: categoryId },
@@ -147,7 +149,7 @@ export async function analyzeRecurringFeedback(
     where: {
       categoryId,
       status: { not: "NOT_APPLICABLE" },
-      pullRequest: { developerId },
+      pullRequest: developerPullRequests(developerId, scope),
     },
     select: countedCommentSelect,
   });
@@ -155,13 +157,22 @@ export async function analyzeRecurringFeedback(
   return summarizeCategoryFeedback(developerId, category, rows);
 }
 
+/** "Pull requests owned by this developer AND inside the scope." */
+function developerPullRequests(
+  developerId: string,
+  scope: Prisma.PullRequestWhereInput
+): Prisma.PullRequestWhereInput {
+  return { AND: [{ developerId }, scope] };
+}
+
 /** Recurring analysis for every category a developer has (counted) feedback in. */
 export async function analyzeAllCategories(
   client: DbClient,
-  developerId: string
+  developerId: string,
+  scope: Prisma.PullRequestWhereInput = {}
 ): Promise<RecurringFeedbackResult[]> {
   const rows = await client.reviewComment.findMany({
-    where: { status: { not: "NOT_APPLICABLE" }, pullRequest: { developerId } },
+    where: { status: { not: "NOT_APPLICABLE" }, pullRequest: developerPullRequests(developerId, scope) },
     select: { ...countedCommentSelect, category: { select: { id: true, name: true } } },
   });
 
@@ -237,10 +248,11 @@ function monthRange(from: Date, to: Date): string[] {
 export async function getCategoryTrend(
   client: DbClient,
   developerId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  scope: Prisma.PullRequestWhereInput = {}
 ): Promise<ImprovementTrend> {
   const rows = await client.reviewComment.findMany({
-    where: { status: { not: "NOT_APPLICABLE" }, pullRequest: { developerId } },
+    where: { status: { not: "NOT_APPLICABLE" }, pullRequest: developerPullRequests(developerId, scope) },
     select: {
       createdAt: true,
       pullRequestId: true,
@@ -326,9 +338,10 @@ export const RECOMMENDATION_CRITERIA =
 
 export async function getLearningRecommendations(
   client: DbClient,
-  developerId: string
+  developerId: string,
+  scope: Prisma.PullRequestWhereInput = {}
 ): Promise<LearningRecommendations> {
-  const recurring = (await analyzeAllCategories(client, developerId)).filter((r) => r.isRecurring);
+  const recurring = (await analyzeAllCategories(client, developerId, scope)).filter((r) => r.isRecurring);
 
   const resources = await client.learningResource.findMany({
     where: { categoryId: { in: recurring.map((r) => r.categoryId) } },
@@ -358,7 +371,9 @@ export async function getLearningRecommendations(
 }
 
 // ---------------------------------------------------------------------------
-// Authorised entry points (used by server actions)
+// Authorised entry points (used by server actions and pages)
+// Each one applies pullRequestScope(actor): a reviewer only ever sees counts
+// from projects they are a member of.
 // ---------------------------------------------------------------------------
 
 export type DeveloperFeedbackSummary = {
@@ -374,7 +389,7 @@ export async function getDeveloperFeedbackSummary(
   developerId: string
 ): Promise<DeveloperFeedbackSummary> {
   await assertCanViewUser(db, actor, developerId);
-  const categories = await analyzeAllCategories(db, developerId);
+  const categories = await analyzeAllCategories(db, developerId, pullRequestScope(actor));
   return {
     developerId,
     categories,
@@ -389,7 +404,7 @@ export async function getDeveloperImprovementTrend(
   developerId: string
 ): Promise<ImprovementTrend> {
   await assertCanViewUser(db, actor, developerId);
-  return getCategoryTrend(db, developerId);
+  return getCategoryTrend(db, developerId, new Date(), pullRequestScope(actor));
 }
 
 export async function getDeveloperLearningRecommendations(
@@ -397,5 +412,5 @@ export async function getDeveloperLearningRecommendations(
   developerId: string
 ): Promise<LearningRecommendations> {
   await assertCanViewUser(db, actor, developerId);
-  return getLearningRecommendations(db, developerId);
+  return getLearningRecommendations(db, developerId, pullRequestScope(actor));
 }

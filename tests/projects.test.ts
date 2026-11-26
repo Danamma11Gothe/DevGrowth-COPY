@@ -82,8 +82,9 @@ describe("project service", () => {
     const { dev, reviewer, outsiderDev, outsiderReviewer, project } = await makeWorld();
     await expect(getProjectDetails(dev, project.id)).resolves.toMatchObject({ id: project.id });
     await expect(getProjectDetails(reviewer, project.id)).resolves.toMatchObject({ id: project.id });
-    await expect(getProjectDetails(outsiderDev, project.id)).rejects.toThrow("You are not a member of this project.");
-    await expect(getProjectDetails(outsiderReviewer, project.id)).rejects.toThrow("You are not a member of this project.");
+    // Non-members get "not found" (404), never a page confirming the project exists (D1).
+    await expect(getProjectDetails(outsiderDev, project.id)).rejects.toThrow("Project was not found.");
+    await expect(getProjectDetails(outsiderReviewer, project.id)).rejects.toThrow("Project was not found.");
   });
 
   it("listProjects shows all projects to admins and only memberships to others", async () => {
@@ -195,7 +196,7 @@ describe("project actions", () => {
     setActor(outsiderDev);
     expect(await listProjectMembersAction({ projectId: project.id })).toEqual({
       success: false,
-      error: "You are not a member of this project.",
+      error: "Project was not found.",
     });
   });
 });

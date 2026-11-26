@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { Actor } from "@/types/actor";
-import { forbidden, notFound } from "@/lib/errors";
+import { notFound } from "@/lib/errors";
 
 /**
  * Ownership / membership checks used by the services.
@@ -29,7 +29,44 @@ export async function isProjectMember(
   return membership !== null;
 }
 
-/** ADMIN: any project. Everyone else: only projects they are a member of. */
+// ---------------------------------------------------------------------------
+// Scopes: reusable Prisma filters that limit what each role can SEE.
+// Add them (with AND) to every query on pull requests / review comments.
+// ---------------------------------------------------------------------------
+
+/**
+ * Pull requests the actor may see:
+ *   ADMIN     -> all
+ *   DEVELOPER -> only their own pull requests
+ *   REVIEWER  -> pull requests in projects they are a member of
+ */
+export function pullRequestScope(actor: Actor): Prisma.PullRequestWhereInput {
+  if (isAdmin(actor)) return {};
+  if (actor.role === "DEVELOPER") return { developerId: actor.id };
+  return { project: { members: { some: { userId: actor.id } } } };
+}
+
+/** Projects the actor may see: ADMIN all, everyone else only their memberships. */
+export function projectScope(actor: Actor): Prisma.ProjectWhereInput {
+  if (isAdmin(actor)) return {};
+  return { members: { some: { userId: actor.id } } };
+}
+
+/** Same rule as pullRequestScope, for one already-loaded pull request. */
+export async function canReadPullRequest(
+  client: DbClient,
+  actor: Actor,
+  pr: { projectId: string; developerId: string }
+): Promise<boolean> {
+  if (isAdmin(actor)) return true;
+  if (actor.role === "DEVELOPER") return pr.developerId === actor.id;
+  return isProjectMember(client, pr.projectId, actor.id);
+}
+
+/**
+ * ADMIN: any project. Everyone else: only projects they are a member of.
+ * Non-members get "not found" (404), so the page never confirms the project exists.
+ */
 export async function assertCanReadProject(
   client: DbClient,
   actor: Actor,
@@ -42,7 +79,7 @@ export async function assertCanReadProject(
   if (!project) throw notFound("Project");
   if (isAdmin(actor)) return;
   if (!(await isProjectMember(client, projectId, actor.id))) {
-    throw forbidden("You are not a member of this project.");
+    throw notFound("Project");
   }
 }
 
@@ -67,6 +104,8 @@ export async function sharesProject(
  * - ADMIN: anyone
  * - the user themself
  * - a REVIEWER who shares at least one project with that user
+ *   (what they then see is limited by pullRequestScope: only shared projects)
+ * Anyone else gets "not found", so it never confirms the user exists.
  */
 export async function assertCanViewUser(
   client: DbClient,
@@ -82,5 +121,5 @@ export async function assertCanViewUser(
   if (actor.role === "REVIEWER" && (await sharesProject(client, actor.id, userId))) {
     return;
   }
-  throw forbidden("You can only view your own profile and feedback.");
+  throw notFound("User");
 }

@@ -115,8 +115,9 @@ describe("user service", () => {
     await expect(getUserProfile(dev, dev.id)).resolves.toBeTruthy();
     await expect(getUserProfile(admin, dev.id)).resolves.toBeTruthy();
     await expect(getUserProfile(reviewer, dev.id)).resolves.toBeTruthy();
-    await expect(getUserProfile(otherDev, dev.id)).rejects.toThrow(/only view your own/);
-    await expect(getUserProfile(outsiderReviewer, dev.id)).rejects.toThrow(/only view your own/);
+    // Denied as "not found" so the existence of the user is never confirmed (D6).
+    await expect(getUserProfile(otherDev, dev.id)).rejects.toThrow("User was not found.");
+    await expect(getUserProfile(outsiderReviewer, dev.id)).rejects.toThrow("User was not found.");
     await expect(getUserProfile(admin, "missing")).rejects.toThrow("User was not found.");
   });
 

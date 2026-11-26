@@ -8,7 +8,13 @@ import {
   notFound,
   rethrowPrismaError,
 } from "@/lib/errors";
-import { isAdmin, isProjectMember, type DbClient } from "@/authorization/policies";
+import {
+  canReadPullRequest,
+  isAdmin,
+  isProjectMember,
+  pullRequestScope,
+  type DbClient,
+} from "@/authorization/policies";
 import type {
   CreatePullRequestInput,
   UpdatePullRequestInput,
@@ -23,6 +29,7 @@ import type {
  * edit:          ADMIN or the PR's developer (title, description, status).
  * change status: ADMIN, the PR's developer, or a REVIEWER who is a project member.
  * read:          ADMIN, the PR's developer, or a REVIEWER who is a project member.
+ *                Anyone else gets "not found" (404), never "forbidden".
  * delete:        ADMIN only (comments cascade; progress history keeps rows with pullRequestId = null).
  */
 
@@ -78,20 +85,16 @@ async function assertPullRequestAccess(
     select: { projectId: true, developerId: true },
   });
   if (!pr) throw notFound("Pull request");
+
+  // Cannot see it at all -> 404 (never confirm that it exists).
+  if (!(await canReadPullRequest(client, actor, pr))) throw notFound("Pull request");
+  if (access === "read") return pr;
+
+  // Can see it: admins and the owner may edit; project reviewers may change status.
   if (isAdmin(actor)) return pr;
   if (actor.role === "DEVELOPER" && actor.id === pr.developerId) return pr;
-  if (
-    access !== "edit" &&
-    actor.role === "REVIEWER" &&
-    (await isProjectMember(client, pr.projectId, actor.id))
-  ) {
-    return pr;
-  }
-  throw forbidden(
-    access === "read"
-      ? "You do not have access to this pull request."
-      : "You cannot change this pull request."
-  );
+  if (access === "status" && actor.role === "REVIEWER") return pr; // canRead => member
+  throw forbidden("You cannot change this pull request.");
 }
 
 /** Next PR number for a project = highest existing number + 1. */
@@ -194,14 +197,10 @@ export async function listPullRequests(
   actor: Actor,
   filter: { projectId?: string } = {}
 ): Promise<PullRequestSummary[]> {
-  const visibility: Prisma.PullRequestWhereInput = isAdmin(actor)
-    ? {}
-    : actor.role === "DEVELOPER"
-      ? { developerId: actor.id }
-      : { project: { members: { some: { userId: actor.id } } } };
-
   return db.pullRequest.findMany({
-    where: { ...visibility, ...(filter.projectId ? { projectId: filter.projectId } : {}) },
+    where: {
+      AND: [pullRequestScope(actor), filter.projectId ? { projectId: filter.projectId } : {}],
+    },
     select: pullRequestSelect,
     orderBy: [{ project: { name: "asc" } }, { number: "desc" }],
   });
