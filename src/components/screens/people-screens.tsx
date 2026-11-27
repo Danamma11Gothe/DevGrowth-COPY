@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MessageSquareText } from "lucide-react";
+import { FolderKanban, MessageSquareText } from "lucide-react";
 import type { Role } from "@prisma/client";
 import { ROLE_SEGMENT } from "@/authorization/role-paths";
 import type { CurrentUser } from "@/authorization/guards";
 import {
+  getOwnProfile,
   getUserProfile,
   listDevelopersOverview,
   listReviewersOverview,
@@ -13,14 +14,13 @@ import {
   getDeveloperFeedbackSummary,
   getDeveloperLearningRecommendations,
 } from "@/services/feedback-analysis.service";
-import { getDeveloperMonthlyTrend, getReviewerDashboard } from "@/services/analytics.service";
-import { listProjectOverview } from "@/services/project.service";
+import { getDeveloperMonthlyTrend } from "@/services/analytics.service";
 import { ChangePasswordForm } from "@/components/features/users/change-password-form";
 import { RecommendationsList } from "@/components/features/learning/recommendations-list";
-import { StatGrid } from "@/components/features/dashboard/stat-grid";
 import { MonthlyTrendChart } from "@/components/charts/monthly-trend-chart";
 import { orNotFound } from "@/lib/page-helpers";
-import { Badge } from "@/components/ui/badge";
+import { formatDate } from "@/lib/format";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -90,19 +90,13 @@ function Stat({ label, value }: { label: string; value: number }) {
 }
 
 /**
- * A developer's profile. Who can open it is decided by the services:
- * admin (anyone), the developer themself, a reviewer sharing a project
- * (and then only data from shared projects). Everyone else gets the 404 page.
+ * A developer's profile as seen by an ADMIN or a REVIEWER (/admin/developers/[id],
+ * /reviewer/developers/[id]). Who can open it is decided by the services: admin
+ * (anyone), a reviewer sharing a project (and then only data from shared
+ * projects). Everyone else gets the 404 page. A developer's own page is
+ * OwnProfileScreen below.
  */
-export async function DeveloperProfileScreen({
-  user,
-  developerId,
-  isOwnProfile = false,
-}: {
-  user: CurrentUser;
-  developerId: string;
-  isOwnProfile?: boolean;
-}) {
+export async function DeveloperProfileScreen({ user, developerId }: { user: CurrentUser; developerId: string }) {
   const basePath = `/${ROLE_SEGMENT[user.role]}`;
   const profile = await orNotFound(getUserProfile(user, developerId));
   if (profile.role !== "DEVELOPER") notFound();
@@ -122,7 +116,7 @@ export async function DeveloperProfileScreen({
   return (
     <>
       <PageHeader
-        title={isOwnProfile ? "Profile" : profile.name}
+        title={profile.name}
         description={showEmail ? profile.email : undefined}
         actions={<Badge variant="info">{ROLE_LABEL[profile.role]}</Badge>}
       />
@@ -135,17 +129,6 @@ export async function DeveloperProfileScreen({
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        {isOwnProfile ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>Your details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <EditProfileForm user={{ id: profile.id, name: profile.name, email: profile.email }} />
-            </CardContent>
-          </Card>
-        ) : null}
-
         <Card>
           <CardHeader>
             <CardTitle>Projects</CardTitle>
@@ -216,16 +199,6 @@ export async function DeveloperProfileScreen({
             <RecommendationsList recommendations={recommendations.recommendations} />
           </CardContent>
         </Card>
-        {isOwnProfile ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>Change password</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ChangePasswordForm />
-            </CardContent>
-          </Card>
-        ) : null}
       </div>
 
       <Card className="mt-6">
@@ -247,50 +220,75 @@ export async function DeveloperProfileScreen({
   );
 }
 
-/** Reviewer "Profile": own details and the projects they review. */
-export async function ReviewerProfileScreen({ user }: { user: CurrentUser }) {
-  const [projects, dashboard] = await Promise.all([listProjectOverview(user), getReviewerDashboard(user)]);
+const ROLE_BADGE: Record<Role, BadgeVariant> = { ADMIN: "accent", DEVELOPER: "info", REVIEWER: "success" };
+
+/**
+ * Your OWN Profile page (developer and reviewer): profile facts only.
+ * Feedback, recurring issues, learning and progress have their own pages,
+ * so no analytics service is called here.
+ */
+export async function OwnProfileScreen({ user }: { user: CurrentUser }) {
+  const profile = await getOwnProfile(user);
+  const basePath = `/${ROLE_SEGMENT[user.role]}`;
+
   return (
     <>
-      <PageHeader title="Profile" description={user.email} actions={<Badge variant="success">{ROLE_LABEL[user.role]}</Badge>} />
-      <div className="mb-6">
-        <StatGrid
-          stats={[
-            { label: "Assigned projects", value: dashboard.totals.assignedProjects },
-            { label: "Comments you submitted", value: dashboard.totals.commentsSubmitted },
-            { label: "Open feedback in your projects", value: dashboard.totals.openFeedback },
-          ]}
-        />
-      </div>
+      <PageHeader title="Profile" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Your details</CardTitle>
           </CardHeader>
-          <CardContent>
-            <EditProfileForm user={{ id: user.id, name: user.name, email: user.email }} />
+          <CardContent className="space-y-6">
+            <dl className="grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <dt className="text-zinc-600">Role</dt>
+                <dd className="mt-1">
+                  <Badge variant={ROLE_BADGE[profile.role]}>{ROLE_LABEL[profile.role]}</Badge>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-zinc-600">Member since</dt>
+                <dd className="mt-1 font-medium text-zinc-900">{formatDate(profile.createdAt)}</dd>
+              </div>
+              {profile.pullRequestCount !== null ? (
+                <div>
+                  <dt className="text-zinc-600">Pull requests</dt>
+                  <dd className="mt-1 font-medium tabular-nums text-zinc-900">{profile.pullRequestCount}</dd>
+                </div>
+              ) : null}
+              {profile.commentsSubmitted !== null ? (
+                <div>
+                  <dt className="text-zinc-600">Comments submitted</dt>
+                  <dd className="mt-1 font-medium tabular-nums text-zinc-900">{profile.commentsSubmitted}</dd>
+                </div>
+              ) : null}
+            </dl>
+            <EditProfileForm user={{ id: profile.id, name: profile.name, email: profile.email }} />
           </CardContent>
         </Card>
+
         <Card>
           <CardHeader>
-            <CardTitle>Projects you review</CardTitle>
+            <CardTitle>Projects</CardTitle>
           </CardHeader>
           <CardContent>
-            {projects.length ? (
+            {profile.projects.length ? (
               <ul className="space-y-1 text-sm">
-                {projects.map((p) => (
+                {profile.projects.map((p) => (
                   <li key={p.id}>
-                    <Link href={`/reviewer/projects/${p.id}`} className="text-indigo-600 hover:underline">
+                    <Link href={`${basePath}/projects/${p.id}`} className="text-indigo-600 hover:underline">
                       {p.name}
                     </Link>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-zinc-500">You are not assigned to any project yet.</p>
+              <EmptyState icon={FolderKanban} title="No projects yet" description="An admin will add you to a project." />
             )}
           </CardContent>
         </Card>
+
         <Card>
           <CardHeader>
             <CardTitle>Change password</CardTitle>

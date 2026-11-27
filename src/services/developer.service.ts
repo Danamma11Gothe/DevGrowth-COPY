@@ -222,6 +222,52 @@ export type FeedbackHistoryItem = Prisma.ReviewCommentGetPayload<{
   select: typeof feedbackSelect;
 }>;
 
+export type OwnProfile = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  createdAt: Date;
+  /** Projects you are a member of, by name. */
+  projects: { id: string; name: string }[];
+  /** Developers only (null for other roles). */
+  pullRequestCount: number | null;
+  /** Reviewers only: review comments you wrote (null for other roles). */
+  commentsSubmitted: number | null;
+};
+
+/**
+ * The signed-in user's OWN profile page: plain profile facts only, no
+ * analytics. There is no user id parameter, so it can only ever return the
+ * caller's own data. passwordHash is never selected.
+ */
+export async function getOwnProfile(actor: Actor): Promise<OwnProfile> {
+  const user = await db.user.findUnique({
+    where: { id: actor.id },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      createdAt: true,
+      projectMemberships: {
+        select: { project: { select: { id: true, name: true } } },
+        orderBy: { project: { name: "asc" } },
+      },
+      _count: { select: { pullRequests: true, reviewComments: true } },
+    },
+  });
+  if (!user) throw notFound("User");
+
+  const { projectMemberships, _count, ...details } = user;
+  return {
+    ...details,
+    projects: projectMemberships.map((m) => m.project),
+    pullRequestCount: user.role === "DEVELOPER" ? _count.pullRequests : null,
+    commentsSubmitted: user.role === "REVIEWER" ? _count.reviewComments : null,
+  };
+}
+
 export type UserProfile = SafeUser & {
   projects: { id: string; name: string }[];
   pullRequestCount: number;
