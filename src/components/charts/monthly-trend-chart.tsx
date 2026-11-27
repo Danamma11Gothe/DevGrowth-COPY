@@ -35,7 +35,7 @@ export function MonthlyTrendChart({
   return (
     <ChartFrame title={title} description={description} summary={summary} rows={rows} valueLabel={valueLabel} labelHeader="Month">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={rows} margin={{ top: 16, right: 8, bottom: 0, left: -16 }}>
+        <BarChart accessibilityLayer={false} data={rows} margin={{ top: 16, right: 8, bottom: 0, left: -16 }}>
           <CartesianGrid vertical={false} stroke="#e4e4e7" />
           <XAxis dataKey="label" tick={{ fontSize: 12, fill: "#52525b" }} tickLine={false} axisLine={{ stroke: "#d4d4d8" }} />
           <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#52525b" }} tickLine={false} axisLine={false} />

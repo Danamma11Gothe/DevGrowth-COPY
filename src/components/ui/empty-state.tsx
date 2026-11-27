@@ -10,13 +10,17 @@ export function EmptyState({
   description,
   action,
   className,
+  headingLevel = 3,
 }: {
   icon?: LucideIcon;
   title: string;
   description?: string;
   action?: ReactNode;
   className?: string;
+  /** Heading level of the title: 3 inside a card (default), 1 when it is the whole page. */
+  headingLevel?: 1 | 2 | 3;
 }) {
+  const Heading = `h${headingLevel}` as const;
   return (
     <div
       className={cn(
@@ -27,7 +31,7 @@ export function EmptyState({
       <div className="mb-3 rounded-full bg-zinc-100 p-3">
         <Icon aria-hidden className="size-6 text-zinc-500" />
       </div>
-      <h3 className="text-sm font-semibold text-zinc-900">{title}</h3>
+      <Heading className="text-sm font-semibold text-zinc-900">{title}</Heading>
       {description ? <p className="mt-1 max-w-sm text-sm text-zinc-500">{description}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>

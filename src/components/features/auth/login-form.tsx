@@ -106,7 +106,6 @@ export function LoginForm() {
               id="login-email"
               type="email"
               autoComplete="username"
-              autoFocus
               className="mt-1"
               invalid={!!errors.email}
               aria-describedby={errors.email ? "login-email-error" : undefined}

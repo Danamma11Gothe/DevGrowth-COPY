@@ -36,7 +36,8 @@ export function ChartFrame({
       </CardHeader>
       <CardContent className="space-y-3">
         <figure aria-describedby={summaryId} className="m-0">
-          <div aria-hidden="true" className="h-56 w-full">
+          {/* The picture is decorative for assistive tech: hidden AND inert, so nothing in it can take focus. */}
+          <div aria-hidden="true" inert className="h-56 w-full">
             {children}
           </div>
           <figcaption id={summaryId} className="mt-2 text-sm text-zinc-600">

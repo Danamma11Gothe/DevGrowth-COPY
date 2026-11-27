@@ -31,6 +31,7 @@ export function RouteNotFound() {
   return (
     <EmptyState
       icon={SearchX}
+      headingLevel={1}
       title="Page not found"
       description="This page does not exist, or you do not have access to it."
       action={

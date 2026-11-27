@@ -31,7 +31,7 @@ export function CategoryBarChart({
   return (
     <ChartFrame title={title} description={description} summary={summary} rows={rows} valueLabel={valueLabel} labelHeader="Category">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 32, bottom: 0, left: 8 }}>
+        <BarChart accessibilityLayer={false} data={rows} layout="vertical" margin={{ top: 0, right: 32, bottom: 0, left: 8 }}>
           <XAxis type="number" allowDecimals={false} hide />
           <YAxis
             type="category"
