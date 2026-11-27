@@ -36,18 +36,20 @@ const categories = [
 
 type UserKey = "R1" | "R2" | "D1" | "D2" | "D3" | "D4" | "D5";
 
+// Demo logins use firstname.lastname@gmail.com. Users are upserted BY EMAIL, so
+// a database whose demo users already have these addresses gets no duplicates.
 const demoUsers: Record<UserKey, { name: string; email: string; role: Role }> = {
-  R1: { name: "Riley Chen", email: "riley.chen@example.com", role: Role.REVIEWER },
-  R2: { name: "Morgan Patel", email: "morgan.patel@example.com", role: Role.REVIEWER },
+  R1: { name: "Riley Chen", email: "riley.chen@gmail.com", role: Role.REVIEWER },
+  R2: { name: "Morgan Patel", email: "morgan.patel@gmail.com", role: Role.REVIEWER },
   // Demo: Null Safety feedback in 3 distinct PRs (recurring)
-  D1: { name: "Alex Kim", email: "alex.kim@example.com", role: Role.DEVELOPER },
+  D1: { name: "Alex Kim", email: "alex.kim@gmail.com", role: Role.DEVELOPER },
   // Demo: 2 Testing comments in the SAME PR (not recurring)
-  D2: { name: "Sam Rivera", email: "sam.rivera@example.com", role: Role.DEVELOPER },
+  D2: { name: "Sam Rivera", email: "sam.rivera@gmail.com", role: Role.DEVELOPER },
   // Demo: one DISPUTED and one NOT_APPLICABLE comment
-  D3: { name: "Jordan Lee", email: "jordan.lee@example.com", role: Role.DEVELOPER },
+  D3: { name: "Jordan Lee", email: "jordan.lee@gmail.com", role: Role.DEVELOPER },
   // Demo: improving developer (old PRs had issues, recent PRs have none)
-  D4: { name: "Taylor Brooks", email: "taylor.brooks@example.com", role: Role.DEVELOPER },
-  D5: { name: "Casey Nguyen", email: "casey.nguyen@example.com", role: Role.DEVELOPER },
+  D4: { name: "Taylor Brooks", email: "taylor.brooks@gmail.com", role: Role.DEVELOPER },
+  D5: { name: "Casey Nguyen", email: "casey.nguyen@gmail.com", role: Role.DEVELOPER },
 };
 
 type ProjectKey = "A" | "B" | "C";
@@ -232,12 +234,21 @@ async function seedAdmin(): Promise<void> {
     throw new Error("SEED_ADMIN_PASSWORD must be at least 8 characters.");
   }
 
-  await prisma.user.upsert({
-    where: { email },
-    update: {},
-    create: { name, email, passwordHash: await hashPassword(password), role: Role.ADMIN },
+  // Idempotent: an admin with this email already exists -> nothing to do.
+  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) {
+    console.log(`Admin user ready: ${email}`);
+    return;
+  }
+  // The database already has an admin under another email (for example after
+  // the admin's email was changed): do not create a second admin.
+  if (await prisma.user.count({ where: { role: Role.ADMIN } })) {
+    console.log("An admin already exists; SEED_ADMIN_EMAIL was not used.");
+    return;
+  }
+  await prisma.user.create({
+    data: { name, email, passwordHash: await hashPassword(password), role: Role.ADMIN },
   });
-  console.log(`Admin user ready: ${email}`);
+  console.log(`Admin user created: ${email}`);
 }
 
 async function seedDemoData(categoryIds: Map<string, string>): Promise<void> {
