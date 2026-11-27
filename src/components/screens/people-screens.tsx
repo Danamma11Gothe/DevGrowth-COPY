@@ -21,7 +21,7 @@ import { StatGrid } from "@/components/features/dashboard/stat-grid";
 import { MonthlyTrendChart } from "@/components/charts/monthly-trend-chart";
 import { orNotFound } from "@/lib/page-helpers";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleSection } from "@/components/ui/toggle-section";
@@ -56,7 +56,7 @@ export async function DevelopersScreen({ user }: { user: CurrentUser }) {
   const developers = await listDevelopersOverview(user);
   return (
     <>
-      <PageHeader title="Developers" description="Developer accounts, pull requests and feedback history." />
+      <PageHeader title="Developers" />
       {user.role === "ADMIN" ? <NewUserPanel role="DEVELOPER" label="New developer" /> : null}
       <div className="mt-6">
         <DevelopersTable developers={developers} basePath={`/${ROLE_SEGMENT[user.role]}`} showEmail={user.role === "ADMIN"} />
@@ -69,7 +69,7 @@ export async function ReviewersScreen({ user }: { user: CurrentUser }) {
   const reviewers = await listReviewersOverview(user);
   return (
     <>
-      <PageHeader title="Reviewers" description="Reviewer accounts and the projects they review." />
+      <PageHeader title="Reviewers" />
       <NewUserPanel role="REVIEWER" label="New reviewer" />
       <div className="mt-6">
         <ReviewersTable reviewers={reviewers} />
@@ -123,12 +123,10 @@ export async function DeveloperProfileScreen({
     <>
       <PageHeader
         title={isOwnProfile ? "Profile" : profile.name}
-        description={showEmail ? profile.email : `${ROLE_LABEL[profile.role]}`}
+        description={showEmail ? profile.email : undefined}
         actions={<Badge variant="info">{ROLE_LABEL[profile.role]}</Badge>}
       />
-      {user.role === "REVIEWER" ? (
-        <p className="-mt-3 mb-6 text-sm text-zinc-500">Showing only projects and feedback from projects you review.</p>
-      ) : null}
+      {user.role === "REVIEWER" ? <p className="-mt-3 mb-6 text-sm text-zinc-600">Your projects only.</p> : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Pull requests" value={profile.pullRequestCount} />
@@ -164,7 +162,7 @@ export async function DeveloperProfileScreen({
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-zinc-500">Not a member of any project.</p>
+              <p className="text-sm text-zinc-600">No projects yet.</p>
             )}
           </CardContent>
         </Card>
@@ -172,7 +170,6 @@ export async function DeveloperProfileScreen({
         <Card>
           <CardHeader>
             <CardTitle>Recurring categories</CardTitle>
-            <CardDescription>Same category in at least {summary.threshold} different pull requests.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             {recurring.length ? (
@@ -199,9 +196,9 @@ export async function DeveloperProfileScreen({
                 </TableBody>
               </Table>
             ) : (
-              <p className="text-sm text-zinc-500">No recurring categories.</p>
+              <p className="text-sm text-zinc-600">No recurring categories.</p>
             )}
-            <p className="text-xs text-zinc-500">{summary.criteria}</p>
+            <p className="text-xs text-zinc-600">Same category, not necessarily the same mistake.</p>
           </CardContent>
         </Card>
       </div>
@@ -209,13 +206,11 @@ export async function DeveloperProfileScreen({
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <MonthlyTrendChart
           title="Progress over time"
-          description="Pull requests that received feedback each month (last 6 months)."
           data={trend.map((p) => ({ month: p.month, value: p.distinctPullRequestCount }))}
         />
         <Card>
           <CardHeader>
             <CardTitle>Learning recommendations</CardTitle>
-            <CardDescription>Matched to recurring categories.</CardDescription>
           </CardHeader>
           <CardContent>
             <RecommendationsList recommendations={recommendations.recommendations} />
@@ -235,11 +230,8 @@ export async function DeveloperProfileScreen({
 
       <Card className="mt-6">
         <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-          <div>
-            <CardTitle>Recent feedback</CardTitle>
-            <CardDescription>The 10 newest review comments.</CardDescription>
-          </div>
-          <Link href={feedbackLink} className="text-sm font-medium text-indigo-600 hover:underline">
+          <CardTitle>Recent feedback</CardTitle>
+          <Link href={feedbackLink} className="text-sm font-medium text-indigo-700 hover:underline">
             View all feedback
           </Link>
         </CardHeader>
@@ -247,7 +239,7 @@ export async function DeveloperProfileScreen({
           {recentFeedback.length ? (
             <FeedbackItemsTable items={recentFeedback} basePath={basePath} showDeveloper={false} caption="Recent feedback" />
           ) : (
-            <EmptyState icon={MessageSquareText} title="No feedback yet" description="Review comments will appear here." />
+            <EmptyState icon={MessageSquareText} title="No feedback yet" />
           )}
         </CardContent>
       </Card>

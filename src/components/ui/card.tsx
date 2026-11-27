@@ -1,13 +1,11 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
+/** The look of every card-like box (cards, stat tiles, panels). Change it here to change it everywhere. */
+export const cardSurface = "rounded-lg border border-zinc-200 bg-white shadow-sm";
+
 export function Card({ className, ...props }: ComponentProps<"div">) {
-  return (
-    <div
-      className={cn("rounded-lg border border-zinc-200 bg-white shadow-sm", className)}
-      {...props}
-    />
-  );
+  return <div className={cn(cardSurface, className)} {...props} />;
 }
 
 export function CardHeader({ className, ...props }: ComponentProps<"div">) {

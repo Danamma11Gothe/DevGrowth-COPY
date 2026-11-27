@@ -4,7 +4,7 @@ import { listLearningResources, listMistakeCategories } from "@/services/learnin
 import { getDeveloperLearningRecommendations } from "@/services/feedback-analysis.service";
 import { humanize } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ToggleSection } from "@/components/ui/toggle-section";
 import { PageHeader } from "@/components/layout/page-header";
@@ -35,7 +35,7 @@ export async function LearningResourcesScreen({ user }: { user: CurrentUser }) {
 
   return (
     <>
-      <PageHeader title="Learning Resources" description="Articles and documentation linked to mistake categories." />
+      <PageHeader title="Learning Resources" />
 
       {isAdmin ? (
         <div className="mb-6">
@@ -53,7 +53,6 @@ export async function LearningResourcesScreen({ user }: { user: CurrentUser }) {
         <Card className="mb-6">
           <CardHeader>
             <CardTitle>Recommended for you</CardTitle>
-            <CardDescription>Matched to categories that appear in at least two of your pull requests.</CardDescription>
           </CardHeader>
           <CardContent>
             <RecommendationsList recommendations={recommendations.recommendations} />
@@ -71,11 +70,10 @@ export async function LearningResourcesScreen({ user }: { user: CurrentUser }) {
               <Card key={category.id}>
                 <CardHeader>
                   <CardTitle>{category.name}</CardTitle>
-                  {category.description ? <CardDescription>{category.description}</CardDescription> : null}
                 </CardHeader>
                 <CardContent>
                   {items.length === 0 ? (
-                    <p className="text-sm text-zinc-500">No resources yet.</p>
+                    <p className="text-sm text-zinc-600">No resources yet.</p>
                   ) : (
                     <ul className="space-y-3">
                       {items.map((r) => (

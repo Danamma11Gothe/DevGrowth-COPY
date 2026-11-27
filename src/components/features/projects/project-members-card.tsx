@@ -7,7 +7,7 @@ import { addProjectMemberAction, removeProjectMemberAction } from "@/actions/pro
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Label, Select } from "@/components/ui/input";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -55,7 +55,6 @@ export function ProjectMembersCard({
     <Card>
       <CardHeader>
         <CardTitle>Members</CardTitle>
-        <CardDescription>PR counts are for this project only.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {message ? <Alert variant={message.type}>{message.text}</Alert> : null}

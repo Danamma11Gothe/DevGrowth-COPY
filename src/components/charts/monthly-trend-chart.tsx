@@ -13,13 +13,14 @@ export type MonthlyValue = { month: string; value: number };
  */
 export function MonthlyTrendChart({
   title,
-  description,
   data,
+  footnote,
   valueLabel = "Pull requests with feedback",
 }: {
   title: string;
-  description?: string;
   data: MonthlyValue[];
+  /** One short visible line (only My Progress and Team Insights use it). */
+  footnote?: string;
   valueLabel?: string;
 }) {
   const rows = data.map((d) => ({ label: formatMonth(d.month), value: d.value }));
@@ -33,7 +34,7 @@ export function MonthlyTrendChart({
         }. These are counts only; a month with 0 does not mean an issue is fixed.`;
 
   return (
-    <ChartFrame title={title} description={description} summary={summary} rows={rows} valueLabel={valueLabel} labelHeader="Month">
+    <ChartFrame title={title} summary={summary} footnote={footnote} rows={rows} valueLabel={valueLabel} labelHeader="Month">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart accessibilityLayer={false} data={rows} margin={{ top: 16, right: 8, bottom: 0, left: -16 }}>
           <CartesianGrid vertical={false} stroke="#e4e4e7" />

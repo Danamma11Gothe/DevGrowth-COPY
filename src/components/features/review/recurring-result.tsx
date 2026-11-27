@@ -29,10 +29,7 @@ export function RecurringResultCard({ result }: { result: RecurringFeedbackResul
           <Badge variant="warning">{result.disputedCommentCount} disputed</Badge>
         ) : null}
       </div>
-      <p className="mt-2">
-        Same category, not necessarily the same mistake. Recurring means at least {result.threshold} different pull
-        requests ({result.totalCommentCount} counted comment{result.totalCommentCount === 1 ? "" : "s"}).
-      </p>
+      <p className="mt-2">Same category, not necessarily the same mistake.</p>
       {result.matchedPullRequests.length ? (
         <ul className="mt-2 list-inside list-disc space-y-0.5">
           {result.matchedPullRequests.map((pr) => (
@@ -42,7 +39,6 @@ export function RecurringResultCard({ result }: { result: RecurringFeedbackResul
           ))}
         </ul>
       ) : null}
-      <p className="mt-2 text-xs opacity-80">How matching works: {result.criteria}</p>
     </section>
   );
 }

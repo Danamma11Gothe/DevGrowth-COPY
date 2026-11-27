@@ -6,7 +6,7 @@ import { humanize } from "@/lib/format";
 /** Learning resources matched to recurring categories (simple category matching, no AI). */
 export function RecommendationsList({
   recommendations,
-  emptyText = "No recurring categories, so there are no recommendations right now.",
+  emptyText = "No recurring categories yet.",
 }: {
   recommendations: LearningRecommendation[];
   emptyText?: string;
@@ -18,9 +18,7 @@ export function RecommendationsList({
         <li key={rec.categoryId}>
           <p className="text-sm font-medium text-zinc-900">
             {rec.categoryName}{" "}
-            <span className="font-normal text-zinc-500">
-              · {rec.distinctPullRequestCount} different pull requests (same category, not necessarily the same mistake)
-            </span>
+            <span className="font-normal text-zinc-600">· same category in {rec.distinctPullRequestCount} pull requests</span>
           </p>
           {rec.resources.length ? (
             <ul className="mt-1 space-y-1">
@@ -41,7 +39,7 @@ export function RecommendationsList({
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-sm text-zinc-500">No resources for this category yet.</p>
+            <p className="mt-1 text-sm text-zinc-600">No resources yet.</p>
           )}
         </li>
       ))}

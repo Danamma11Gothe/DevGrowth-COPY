@@ -6,7 +6,7 @@ import { getTeamInsights, listRecurringIssues, type RecurringIssue } from "@/ser
 import { getDeveloperImprovementTrend } from "@/services/feedback-analysis.service";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/layout/page-header";
@@ -14,7 +14,11 @@ import { StatGrid } from "@/components/features/dashboard/stat-grid";
 import { MonthlyTrendChart } from "@/components/charts/monthly-trend-chart";
 import { CategoryBarChart } from "@/components/charts/category-bar-chart";
 
+/** Kept visible (one short line): recurring means the same CATEGORY, not the same mistake. */
 const SAME_CATEGORY_NOTE = "Same category, not necessarily the same mistake.";
+
+/** Safeguard footnote, shown only on Team Insights and My Progress (also in every chart's screen-reader summary). */
+const ZERO_MONTH_NOTE = "A month with 0 does not mean an issue is fixed.";
 
 // ---------------------------------------------------------------------------
 // Recurring Issues (all roles, scoped)
@@ -22,7 +26,7 @@ const SAME_CATEGORY_NOTE = "Same category, not necessarily the same mistake.";
 
 export async function RecurringIssuesScreen({ user }: { user: CurrentUser }) {
   const basePath = `/${ROLE_SEGMENT[user.role]}`;
-  const { issues, criteria, threshold } = await listRecurringIssues(user);
+  const { issues, threshold } = await listRecurringIssues(user);
 
   // Group by category (the list is already sorted by category, then developer name).
   const groups = new Map<string, { name: string; issues: RecurringIssue[] }>();
@@ -32,16 +36,9 @@ export async function RecurringIssuesScreen({ user }: { user: CurrentUser }) {
     groups.set(issue.category.id, group);
   }
 
-  const scopeText =
-    user.role === "DEVELOPER"
-      ? "Categories that appear in at least two of your pull requests."
-      : user.role === "REVIEWER"
-        ? "Developers in your projects with the same category in at least two pull requests (your projects only)."
-        : "Developers with the same category in at least two different pull requests.";
-
   return (
     <>
-      <PageHeader title="Recurring Issues" description={`${scopeText} ${SAME_CATEGORY_NOTE}`} />
+      <PageHeader title="Recurring Issues" description={SAME_CATEGORY_NOTE} />
       {issues.length === 0 ? (
         <EmptyState
           icon={Repeat}
@@ -54,7 +51,6 @@ export async function RecurringIssuesScreen({ user }: { user: CurrentUser }) {
             <Card key={categoryId}>
               <CardHeader>
                 <CardTitle>{group.name}</CardTitle>
-                <CardDescription>{SAME_CATEGORY_NOTE} Listed alphabetically.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {group.issues.map((issue) => (
@@ -74,9 +70,9 @@ export async function RecurringIssuesScreen({ user }: { user: CurrentUser }) {
                           {issue.developer.name}
                         </Link>
                       )}
-                      <span className="text-zinc-500">
-                        · {issue.distinctPullRequestCount} different pull requests · {issue.totalCommentCount} comments ·
-                        latest {formatDate(issue.latestOccurrence)}
+                      <span className="text-zinc-600">
+                        · {issue.distinctPullRequestCount} pull requests · {issue.totalCommentCount} comments · latest{" "}
+                        {formatDate(issue.latestOccurrence)}
                       </span>
                       {issue.hasDisputedComments ? (
                         <Badge variant="warning">{issue.disputedCommentCount} disputed</Badge>
@@ -119,7 +115,6 @@ export async function RecurringIssuesScreen({ user }: { user: CurrentUser }) {
           ))}
         </div>
       )}
-      <p className="mt-6 text-xs text-zinc-500">How matching works: {criteria}</p>
     </>
   );
 }
@@ -130,17 +125,14 @@ export async function RecurringIssuesScreen({ user }: { user: CurrentUser }) {
 
 export async function TeamInsightsScreen({ user }: { user: CurrentUser }) {
   const t = await getTeamInsights(user);
-  const scopeText = t.scope === "ALL_PROJECTS" ? "All projects." : "Only projects you are a member of.";
 
   return (
     <>
-      <PageHeader
-        title="Team Insights"
-        description={`${scopeText} Categories and counts only; individuals are never ranked.`}
-      />
+      {/* Reviewers only see their own projects: say so in one short line. */}
+      <PageHeader title="Team Insights" description={t.scope === "ALL_PROJECTS" ? undefined : "Your projects only."} />
       <StatGrid
         stats={[
-          { label: "Recurring issues", value: t.recurring.totalRecurringIssues, hint: "Developer + category pairs in 2+ pull requests." },
+          { label: "Recurring issues", value: t.recurring.totalRecurringIssues },
           { label: "Developers with recurring feedback", value: t.recurring.developersWithRecurringFeedback },
           { label: "Categories with feedback", value: t.categories.filter((c) => c.commentCount > 0).length },
         ]}
@@ -148,18 +140,16 @@ export async function TeamInsightsScreen({ user }: { user: CurrentUser }) {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <CategoryBarChart
           title="Most common categories"
-          description="By number of different pull requests (Not applicable excluded)."
           data={t.mostCommon.map((c) => ({ name: c.categoryName, value: c.distinctPullRequestCount }))}
         />
         <MonthlyTrendChart
           title="Feedback over time"
-          description="Different pull requests that received feedback each month (last 6 months)."
+          footnote={ZERO_MONTH_NOTE}
           data={t.monthlyTrend.map((p) => ({ month: p.month, value: p.distinctPullRequestCount }))}
         />
         <Card>
           <CardHeader>
             <CardTitle>Recurring issues by category</CardTitle>
-            <CardDescription>How many developer + category pairs are recurring. {SAME_CATEGORY_NOTE}</CardDescription>
           </CardHeader>
           <CardContent>
             {t.recurring.byCategory.length ? (
@@ -188,7 +178,6 @@ export async function TeamInsightsScreen({ user }: { user: CurrentUser }) {
         <Card>
           <CardHeader>
             <CardTitle>Least frequent categories</CardTitle>
-            <CardDescription>Fewest different pull requests with feedback, including categories with none.</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
@@ -216,7 +205,6 @@ export async function TeamInsightsScreen({ user }: { user: CurrentUser }) {
           <Card>
             <CardHeader>
               <CardTitle>Team-wide learning needs</CardTitle>
-              <CardDescription>Categories with recurring feedback and the learning resources available for them.</CardDescription>
             </CardHeader>
             <CardContent>
               {t.learningNeeds.length ? (
@@ -242,19 +230,18 @@ export async function TeamInsightsScreen({ user }: { user: CurrentUser }) {
                           ))}
                         </ul>
                       ) : (
-                        <p className="text-zinc-500">No resources yet — consider adding some.</p>
+                        <p className="text-zinc-600">No resources yet.</p>
                       )}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-zinc-500">No recurring categories, so no team-wide learning needs right now.</p>
+                <p className="text-sm text-zinc-600">No learning needs right now.</p>
               )}
             </CardContent>
           </Card>
         </div>
       </div>
-      <p className="mt-4 text-xs text-zinc-500">{t.note}</p>
     </>
   );
 }
@@ -267,25 +254,24 @@ export async function ProgressScreen({ user }: { user: CurrentUser }) {
   const trend = await getDeveloperImprovementTrend(user, user.id);
   return (
     <>
-      <PageHeader
-        title="My Progress"
-        description="How often each category appeared in your pull requests, per month. Counts only."
-      />
+      <PageHeader title="My Progress" />
       {trend.series.length === 0 ? (
-        <EmptyState icon={TrendingUp} title="No feedback yet" description="Monthly counts will appear once you receive review comments." />
+        <EmptyState icon={TrendingUp} title="No feedback yet" description="Counts appear after your first review comment." />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          {trend.series.map((series) => (
-            <MonthlyTrendChart
-              key={series.categoryId}
-              title={series.categoryName}
-              description={`First feedback ${formatDate(series.firstFeedbackAt)} · latest ${formatDate(series.lastFeedbackAt)}`}
-              data={series.points.map((p) => ({ month: p.month, value: p.distinctPullRequestCount }))}
-            />
-          ))}
-        </div>
+        <>
+          <div className="grid gap-6 lg:grid-cols-2">
+            {trend.series.map((series) => (
+              <MonthlyTrendChart
+                key={series.categoryId}
+                title={series.categoryName}
+                data={series.points.map((p) => ({ month: p.month, value: p.distinctPullRequestCount }))}
+              />
+            ))}
+          </div>
+          {/* The safeguard, once for the page (every chart also says it to screen readers). */}
+          <p className="mt-4 text-xs text-zinc-600">{ZERO_MONTH_NOTE}</p>
+        </>
       )}
-      <p className="mt-6 text-xs text-zinc-500">{trend.note}</p>
     </>
   );
 }

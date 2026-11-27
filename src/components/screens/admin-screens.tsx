@@ -6,7 +6,7 @@ import { listCategoriesWithUsage } from "@/services/category.service";
 import { formatDate } from "@/lib/format";
 import { ROLE_LABEL } from "@/lib/navigation";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleSection } from "@/components/ui/toggle-section";
 import { PageHeader } from "@/components/layout/page-header";
@@ -23,7 +23,7 @@ export async function UsersScreen({ user }: { user: CurrentUser }) {
   const users = await listUsers(user);
   return (
     <>
-      <PageHeader title="User Management" description="Create users, edit their details and change roles." />
+      <PageHeader title="User Management" />
       <ToggleSection label="New user" variant="primary">
         <Card className="max-w-2xl">
           <CardContent>
@@ -70,12 +70,11 @@ export async function UsersScreen({ user }: { user: CurrentUser }) {
 export async function SettingsScreen({ user }: { user: CurrentUser }) {
   return (
     <>
-      <PageHeader title="Settings" description="Your account and organisation settings." />
+      <PageHeader title="Settings" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Your details</CardTitle>
-            <CardDescription>Changing your email requires your current password.</CardDescription>
           </CardHeader>
           <CardContent>
             <EditProfileForm user={{ id: user.id, name: user.name, email: user.email }} />
@@ -92,7 +91,6 @@ export async function SettingsScreen({ user }: { user: CurrentUser }) {
         <Card>
           <CardHeader>
             <CardTitle>Mistake categories</CardTitle>
-            <CardDescription>Categories used for review comments and learning resources.</CardDescription>
           </CardHeader>
           <CardContent>
             <Link
@@ -114,10 +112,7 @@ export async function CategoriesScreen({ user }: { user: CurrentUser }) {
   const categories = await listCategoriesWithUsage(user);
   return (
     <>
-      <PageHeader
-        title="Mistake categories"
-        description="A category that is used by comments, resources or progress records can be renamed but not deleted."
-      />
+      <PageHeader title="Mistake categories" description="Categories in use can be renamed, not deleted." />
       <CategoryManager
         categories={categories.map((c) => ({
           id: c.id,

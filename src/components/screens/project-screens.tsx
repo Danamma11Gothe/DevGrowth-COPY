@@ -9,7 +9,7 @@ import {
 } from "@/services/project.service";
 import { listPullRequests } from "@/services/pull-request.service";
 import { orNotFound } from "@/lib/page-helpers";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ToggleSection } from "@/components/ui/toggle-section";
 import { PageHeader } from "@/components/layout/page-header";
 import { ProjectsTable } from "@/components/features/projects/projects-table";
@@ -26,28 +26,20 @@ import { PullRequestsTable } from "@/components/features/pull-requests/pull-requ
  * Data flow: SQLite -> Prisma -> service (scoped) -> screen -> components.
  */
 
-export async function ProjectsScreen({
-  user,
-  title,
-  description,
-}: {
-  user: CurrentUser;
-  title: string;
-  description: string;
-}) {
+export async function ProjectsScreen({ user, title }: { user: CurrentUser; title: string }) {
   const basePath = `/${ROLE_SEGMENT[user.role]}`;
   const projects = await listProjectOverview(user);
   const isAdmin = user.role === "ADMIN";
 
   return (
     <>
-      <PageHeader title={title} description={description} />
+      <PageHeader title={title} />
       {isAdmin ? <NewProjectPanel basePath={basePath} /> : null}
       <div className="mt-6">
         <ProjectsTable
           projects={projects}
           basePath={basePath}
-          emptyText={isAdmin ? "Create the first project to get started." : "You are not a member of any project yet."}
+          emptyText={isAdmin ? "Create the first project." : "An admin will add you to a project."}
         />
       </div>
     </>
@@ -90,7 +82,7 @@ export async function ProjectDetailScreen({ user, projectId }: { user: CurrentUs
 
   return (
     <>
-      <PageHeader title={project.name} description={project.description ?? "No description."} />
+      <PageHeader title={project.name} description={project.description ?? undefined} />
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm text-zinc-600">
         <ProjectStatusBadge status={project.status} />
         <span>{project.developerCount} developer{project.developerCount === 1 ? "" : "s"}</span>
@@ -104,7 +96,6 @@ export async function ProjectDetailScreen({ user, projectId }: { user: CurrentUs
         <Card>
           <CardHeader>
             <CardTitle>{user.role === "DEVELOPER" ? "Your pull requests in this project" : "Pull requests"}</CardTitle>
-            <CardDescription>Newest first.</CardDescription>
           </CardHeader>
           <CardContent>
             <PullRequestsTable

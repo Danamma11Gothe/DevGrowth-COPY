@@ -16,12 +16,10 @@ export type SearchParams = Promise<Record<string, string | string[] | undefined>
 export async function FeedbackScreen({
   user,
   title,
-  description,
   searchParams,
 }: {
   user: CurrentUser;
   title: string;
-  description: string;
   searchParams: SearchParams;
 }) {
   const requested = parseFeedbackSearchParams(await searchParams);
@@ -29,7 +27,7 @@ export async function FeedbackScreen({
 
   return (
     <>
-      <PageHeader title={title} description={description} />
+      <PageHeader title={title} />
       <FeedbackExplorer
         // page.filters = what was really applied (page clamped, developerId removed for developers)
         initialFilters={page.filters}

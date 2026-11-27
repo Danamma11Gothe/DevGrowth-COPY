@@ -13,7 +13,6 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
     <FeedbackScreen
       user={user}
       title={nav?.label ?? "Review Feedback"}
-      description={nav?.description ?? ""}
       searchParams={searchParams}
     />
   );

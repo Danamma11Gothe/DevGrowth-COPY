@@ -9,5 +9,5 @@ export const metadata: Metadata = { title: nav?.label ?? "Pull Requests" };
 
 export default async function AdminPullRequestsPage() {
   const user = await requireRole(["ADMIN"]);
-  return <PullRequestsScreen user={user} title={nav?.label ?? "Pull Requests"} description={nav?.description ?? ""} />;
+  return <PullRequestsScreen user={user} title={nav?.label ?? "Pull Requests"} />;
 }

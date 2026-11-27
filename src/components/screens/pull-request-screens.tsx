@@ -25,15 +25,7 @@ import { ReviewCommentsPanel } from "@/components/features/review/review-comment
 const linkButton =
   "inline-flex h-9 items-center rounded-md bg-indigo-600 px-3 text-sm font-medium text-white shadow-sm hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2";
 
-export async function PullRequestsScreen({
-  user,
-  title,
-  description,
-}: {
-  user: CurrentUser;
-  title: string;
-  description: string;
-}) {
+export async function PullRequestsScreen({ user, title }: { user: CurrentUser; title: string }) {
   const basePath = `/${ROLE_SEGMENT[user.role]}`;
   const pullRequests = await listPullRequests(user);
   const canCreate = user.role !== "REVIEWER";
@@ -42,7 +34,6 @@ export async function PullRequestsScreen({
     <>
       <PageHeader
         title={title}
-        description={description}
         actions={
           canCreate ? (
             <Link href={`${basePath}/pull-requests/new`} className={linkButton}>
@@ -74,14 +65,12 @@ export async function NewPullRequestScreen({ user }: { user: CurrentUser }) {
 
   return (
     <>
-      <PageHeader title="New pull request" description="Record a pull request manually." />
+      <PageHeader title="New pull request" />
       {projects.length === 0 ? (
         <EmptyState
           icon={FolderKanban}
           title="No projects available"
-          description={
-            self ? "You need to be a member of a project before you can open a pull request." : "Create a project first."
-          }
+          description={self ? "Join a project first." : "Create a project first."}
         />
       ) : (
         <Card className="max-w-2xl">

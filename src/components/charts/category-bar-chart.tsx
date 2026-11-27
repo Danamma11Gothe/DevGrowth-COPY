@@ -11,12 +11,10 @@ export type CategoryValue = { name: string; value: number };
  */
 export function CategoryBarChart({
   title,
-  description,
   data,
   valueLabel = "Pull requests with feedback",
 }: {
   title: string;
-  description?: string;
   data: CategoryValue[];
   valueLabel?: string;
 }) {
@@ -29,7 +27,7 @@ export function CategoryBarChart({
           .join(", ")}.`;
 
   return (
-    <ChartFrame title={title} description={description} summary={summary} rows={rows} valueLabel={valueLabel} labelHeader="Category">
+    <ChartFrame title={title} summary={summary} rows={rows} valueLabel={valueLabel} labelHeader="Category">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart accessibilityLayer={false} data={rows} layout="vertical" margin={{ top: 0, right: 32, bottom: 0, left: 8 }}>
           <XAxis type="number" allowDecimals={false} hide />

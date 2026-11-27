@@ -9,5 +9,5 @@ export const metadata: Metadata = { title: nav?.label ?? "Projects" };
 
 export default async function AdminProjectsPage() {
   const user = await requireRole(["ADMIN"]);
-  return <ProjectsScreen user={user} title={nav?.label ?? "Projects"} description={nav?.description ?? ""} />;
+  return <ProjectsScreen user={user} title={nav?.label ?? "Projects"} />;
 }
