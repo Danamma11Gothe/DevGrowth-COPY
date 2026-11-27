@@ -87,7 +87,7 @@ export function ProjectMembersCard({
                     <TableCell className="text-right">
                       <Button
                         size="sm"
-                        variant="ghost"
+                        variant="dangerSoft"
                         disabled={pending}
                         aria-label={`Remove ${m.name} from the project`}
                         onClick={() => {

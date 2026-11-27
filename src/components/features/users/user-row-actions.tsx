@@ -65,13 +65,19 @@ export function UserRowActions({
           </Select>
         </div>
         {!isSelf ? (
-          <Button size="sm" variant="secondary" loading={pending} disabled={role === user.role} onClick={saveRole}>
+          <Button size="sm" variant="primary" loading={pending} disabled={role === user.role} onClick={saveRole}>
             Change role
           </Button>
         ) : (
           <span className="text-xs text-zinc-500">Your own role cannot be changed.</span>
         )}
-        <Button size="sm" variant="ghost" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+        <Button
+          size="sm"
+          variant={editing ? "secondary" : "edit"}
+          aria-label={editing ? `Close editing ${user.name}` : `Edit ${user.name}`}
+          aria-expanded={editing}
+          onClick={() => setEditing((v) => !v)}
+        >
           {editing ? "Close" : "Edit"}
         </Button>
       </div>

@@ -157,7 +157,7 @@ export async function PullRequestDetailScreen({ user, pullRequestId }: { user: C
           {canEdit ? (
             <Card>
               <CardContent>
-                <ToggleSection label="Edit pull request">
+                <ToggleSection label="Edit pull request" variant="edit">
                   <EditPullRequestForm
                     pullRequest={{ id: pr.id, title: pr.title, description: pr.description, status: pr.status }}
                   />

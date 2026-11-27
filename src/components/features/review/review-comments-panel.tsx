@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { CommentStatus } from "@prisma/client";
-import { MessageSquareText, Pencil } from "lucide-react";
+import { CheckCircle2, MessageSquareText, RotateCcw, ShieldQuestion, XCircle, type LucideIcon } from "lucide-react";
 import { changeReviewCommentStatusAction } from "@/actions/review-comment.actions";
 import type { RecurringFeedbackResult } from "@/services/feedback-analysis.service";
 import type { ReviewThread, ReviewThreadComment, SavedReviewComment } from "@/services/review-comment.service";
@@ -11,7 +11,7 @@ import { useReviewThread } from "@/hooks/use-review-thread";
 import { COMMENT_STATUS_BADGE, COMMENT_STATUS_LABELS, formatDate, humanize, SEVERITY_BADGE } from "@/lib/format";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonVariant } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,6 +20,20 @@ import { EditReviewCommentForm } from "@/components/features/review/edit-review-
 import { RecurringResultCard } from "@/components/features/review/recurring-result";
 
 type Category = { id: string; name: string };
+
+/** Status buttons: colour AND a text label AND an icon (never colour-only). */
+const STATUS_BUTTON_VARIANT: Record<CommentStatus, ButtonVariant> = {
+  RESOLVED: "success",
+  DISPUTED: "warning",
+  NOT_APPLICABLE: "neutral",
+  OPEN: "secondary", // "Reopen"
+};
+const STATUS_BUTTON_ICON: Record<CommentStatus, LucideIcon> = {
+  RESOLVED: CheckCircle2,
+  DISPUTED: ShieldQuestion,
+  NOT_APPLICABLE: XCircle,
+  OPEN: RotateCcw,
+};
 
 /**
  * Review comments of one PR (interactive, so TanStack Query is used here).
@@ -159,7 +173,8 @@ function CommentItem({
             <Button
               key={status}
               size="sm"
-              variant={status === "RESOLVED" ? "primary" : "secondary"}
+              variant={STATUS_BUTTON_VARIANT[status]}
+              icon={STATUS_BUTTON_ICON[status]}
               disabled={pending}
               onClick={() => changeStatus(status)}
             >
@@ -167,8 +182,7 @@ function CommentItem({
             </Button>
           ))}
           {comment.canEdit ? (
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => setEditing(true)}>
-              <Pencil aria-hidden className="size-3.5" />
+            <Button size="sm" variant="edit" disabled={pending} onClick={() => setEditing(true)}>
               Edit
             </Button>
           ) : null}

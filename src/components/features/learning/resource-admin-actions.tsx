@@ -34,12 +34,12 @@ export function ResourceAdminActions({
 
   return (
     <div className="mt-1 flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="ghost" onClick={() => setEditing(true)} aria-label={`Edit ${resource.title}`}>
+      <Button size="sm" variant="edit" onClick={() => setEditing(true)} aria-label={`Edit ${resource.title}`}>
         Edit
       </Button>
       <Button
         size="sm"
-        variant="ghost"
+        variant="dangerSoft"
         disabled={pending}
         aria-label={`Delete ${resource.title}`}
         onClick={() => {

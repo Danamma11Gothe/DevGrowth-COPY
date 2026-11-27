@@ -23,7 +23,15 @@ export function ToggleSection({
   const panelId = useId();
   return (
     <div className={className}>
-      <Button variant={variant} size="sm" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
+      {/* While open it is a plain "Close" button (no Edit pencil on a Close action). */}
+      <Button
+        variant={open ? "secondary" : variant}
+        icon={open ? false : undefined}
+        size="sm"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+      >
         {open ? openLabel : label}
         <ChevronDown aria-hidden className={cn("size-4 transition-transform", open && "rotate-180")} />
       </Button>

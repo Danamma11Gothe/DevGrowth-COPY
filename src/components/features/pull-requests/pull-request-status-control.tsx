@@ -42,7 +42,7 @@ export function PullRequestStatusControl({ id, status }: { id: string; status: P
           ))}
         </Select>
       </div>
-      <Button type="submit" variant="secondary" loading={pending} disabled={value === status}>
+      <Button type="submit" variant="primary" loading={pending} disabled={value === status}>
         Update status
       </Button>
       {message ? <Alert variant={message.type} className="sm:ml-2">{message.text}</Alert> : null}

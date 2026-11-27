@@ -132,10 +132,10 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
                 <TableCell className="text-right tabular-nums">{c.resources}</TableCell>
                 <TableCell className="text-right tabular-nums">{c.progress}</TableCell>
                 <TableCell className="text-right">
-                  <div className="flex justify-end gap-1">
+                  <div className="flex justify-end gap-2">
                     <Button
                       size="sm"
-                      variant="ghost"
+                      variant={editingId === c.id ? "secondary" : "edit"}
                       aria-label={editingId === c.id ? `Close editing ${c.name}` : `Edit ${c.name}`}
                       onClick={() => setEditingId(editingId === c.id ? null : c.id)}
                     >
@@ -143,7 +143,7 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
                     </Button>
                     <Button
                       size="sm"
-                      variant="ghost"
+                      variant="dangerSoft"
                       disabled={pending}
                       aria-label={`Delete ${c.name}`}
                       title={c.comments + c.resources + c.progress > 0 ? "In use: it can be renamed but not deleted." : undefined}

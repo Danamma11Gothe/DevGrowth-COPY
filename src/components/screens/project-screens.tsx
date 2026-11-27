@@ -70,7 +70,7 @@ export async function ProjectDetailScreen({ user, projectId }: { user: CurrentUs
   let actions: ReactNode = null;
   if (isAdmin) {
     actions = (
-      <ToggleSection label="Edit project">
+      <ToggleSection label="Edit project" variant="edit">
         <Card className="w-full sm:w-[28rem]">
           <CardContent>
             <ProjectForm project={{ id: project.id, name: project.name, description: project.description }} />
