@@ -7,7 +7,7 @@ import { z } from "zod";
 import { updateUserSchema } from "@/validations/developer.schema";
 import { updateUserAction } from "@/actions/developer.actions";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
 import { applyServerErrors, describedBy, FormField, FormMessage } from "@/components/ui/form-controls";
 
 // The id is not editable: the page passes it, and the service only allows
@@ -17,10 +17,9 @@ type FormValues = z.input<typeof formSchema>;
 type FormOutput = z.output<typeof formSchema>;
 
 /**
- * Edit name and email.
- * `isSelf`: when you edit YOUR OWN account and change the email, a "Current
- * password" field appears; the server requires it (D4). Admins editing other
- * users do not see it.
+ * Edit a user's name. The email is shown read-only: it can't be changed
+ * (the server ignores any email sent with an update).
+ * `isSelf`: editing your own account (enables browser autofill for the name).
  */
 export function EditProfileForm({
   user,
@@ -32,35 +31,26 @@ export function EditProfileForm({
   onDone?: () => void;
 }) {
   const prefix = `profile-${user.id}`;
+  const emailHintId = `${prefix}-email-hint`;
   const [saved, setSaved] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
     setError,
-    setValue,
-    watch,
     formState: { errors, isSubmitting },
   } = useForm<FormValues, unknown, FormOutput>({
     resolver: zodResolver(formSchema),
-    defaultValues: { name: user.name, email: user.email, currentPassword: "" },
+    defaultValues: { name: user.name },
   });
-
-  const emailChanged = (watch("email") ?? "").trim().toLowerCase() !== user.email;
-  const needsPassword = isSelf && emailChanged;
 
   async function onSubmit(values: FormOutput) {
     setSaved(null);
-    const result = await updateUserAction({
-      ...values,
-      id: user.id,
-      currentPassword: needsPassword ? values.currentPassword : undefined,
-    });
+    const result = await updateUserAction({ id: user.id, name: values.name });
     if (!result.success) {
-      applyServerErrors(setError, result, ["name", "email", "currentPassword"]);
+      applyServerErrors(setError, result, ["name"]);
       return;
     }
-    setValue("currentPassword", "");
-    setSaved(emailChanged && isSelf ? "Saved. Use your new email next time you log in." : "Saved.");
+    setSaved("Saved.");
     onDone?.();
   }
 
@@ -69,29 +59,22 @@ export function EditProfileForm({
       <FormField id={`${prefix}-name`} label="Full name" error={errors.name?.message}>
         <Input autoComplete={isSelf ? "name" : "off"} {...describedBy(`${prefix}-name`, errors.name?.message)} {...register("name")} />
       </FormField>
-      <FormField id={`${prefix}-email`} label="Email" error={errors.email?.message}>
+      {/* Read-only: not registered with the form, so it is never sent. */}
+      <div>
+        <Label htmlFor={`${prefix}-email`}>Email</Label>
         <Input
+          id={`${prefix}-email`}
           type="email"
-          autoComplete={isSelf ? "email" : "off"}
-          {...describedBy(`${prefix}-email`, errors.email?.message)}
-          {...register("email")}
+          value={user.email}
+          readOnly
+          aria-readonly="true"
+          aria-describedby={emailHintId}
+          className="mt-1"
         />
-      </FormField>
-      {needsPassword ? (
-        <FormField
-          id={`${prefix}-current-password`}
-          label="Current password"
-          hint="Required to change the email you log in with."
-          error={errors.currentPassword?.message}
-        >
-          <Input
-            type="password"
-            autoComplete="current-password"
-            {...describedBy(`${prefix}-current-password`, errors.currentPassword?.message)}
-            {...register("currentPassword")}
-          />
-        </FormField>
-      ) : null}
+        <p id={emailHintId} className="mt-1 text-xs text-zinc-600">
+          Email can&apos;t be changed.
+        </p>
+      </div>
       <FormMessage type="error" message={errors.root?.server?.message} />
       <FormMessage type="success" message={saved} />
       <Button type="submit" loading={isSubmitting}>

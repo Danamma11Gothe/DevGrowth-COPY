@@ -13,6 +13,8 @@ export function Input({ invalid = false, className, ...props }: InputProps) {
       className={cn(
         "block h-10 w-full rounded-md border bg-white px-3 text-sm text-zinc-900 shadow-sm",
         "placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:bg-zinc-50",
+        // Read-only fields (aria-readonly="true") look muted: dashed border, gray text.
+        "aria-readonly:cursor-default aria-readonly:border-dashed aria-readonly:bg-zinc-50 aria-readonly:text-zinc-600",
         invalid ? "border-red-500" : "border-zinc-400 hover:border-zinc-500",
         focusRing,
         "focus-visible:ring-offset-0",

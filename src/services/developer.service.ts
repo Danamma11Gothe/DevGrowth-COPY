@@ -2,8 +2,7 @@ import type { Prisma, Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hashPassword } from "@/auth/password";
 import type { Actor } from "@/types/actor";
-import { AppError, forbidden, notFound, rethrowPrismaError } from "@/lib/errors";
-import { isCurrentPassword } from "@/services/account.service";
+import { forbidden, notFound, rethrowPrismaError } from "@/lib/errors";
 import {
   assertCanViewUser,
   isAdmin,
@@ -17,8 +16,8 @@ import { RECURRING_THRESHOLD } from "@/services/feedback-analysis.service";
  * Users (developers and reviewers)
  * --------------------------------
  * - create: ADMIN only (DEVELOPER or REVIEWER role, initial password is hashed)
- * - edit name/email: ADMIN for anyone; any user for THEMSELF only
- *   (changing your own email requires your current password)
+ * - edit name: ADMIN for anyone; any user for THEMSELF only
+ *   (the email is set at creation and can't be changed by anyone)
  * - view profile: ADMIN, the user themself, or a REVIEWER sharing a project
  *   (a reviewer only sees projects, PRs and feedback from THEIR projects;
  *   anyone else gets "not found")
@@ -53,31 +52,17 @@ export async function createUser(actor: Actor, data: CreateUserInput): Promise<S
   }
 }
 
-export async function updateUser(
-  actor: Actor,
-  { id, currentPassword, ...data }: UpdateUserInput
-): Promise<SafeUser> {
+export async function updateUser(actor: Actor, { id, name }: UpdateUserInput): Promise<SafeUser> {
   if (!isAdmin(actor) && actor.id !== id) {
     throw forbidden("You can only edit your own profile.");
   }
 
-  // Changing YOUR OWN email (your login name) requires your current password.
-  // Name-only edits, and admins editing other users, do not.
-  if (actor.id === id) {
-    const current = await db.user.findUnique({ where: { id }, select: { email: true } });
-    if (!current) throw notFound("User");
-    if (current.email !== data.email && !(await isCurrentPassword(id, currentPassword))) {
-      const message = currentPassword
-        ? "Your current password is incorrect."
-        : "Enter your current password to change your email.";
-      throw new AppError("BAD_REQUEST", message, { currentPassword: [message] });
-    }
-  }
-
+  // Only the name is written. The email can't be changed by anyone, so it is
+  // never part of `data`, whatever the request contained.
   try {
-    return await db.user.update({ where: { id }, data, select: safeUserSelect });
+    return await db.user.update({ where: { id }, data: { name }, select: safeUserSelect });
   } catch (error) {
-    rethrowPrismaError(error, { unique: EMAIL_TAKEN, notFound: "User was not found." });
+    rethrowPrismaError(error, { notFound: "User was not found." });
   }
 }
 

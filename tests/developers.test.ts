@@ -77,25 +77,27 @@ describe("user service", () => {
   it("a developer can edit their own profile but not another developer's", async () => {
     const dev = await makeUser("DEVELOPER");
     const other = await makeUser("DEVELOPER");
-    // name-only edit (keeping the same email) needs no password; email changes are tested in account.test.ts
-    const { email } = await db.user.findUniqueOrThrow({ where: { id: dev.id } });
-    const me = await updateUser(dev, { id: dev.id, name: "New Name", email });
+    // only the name can be edited; "email can't be changed" is tested in account.test.ts
+    const me = await updateUser(dev, { id: dev.id, name: "New Name" });
     expect(me.name).toBe("New Name");
-    await expect(
-      updateUser(dev, { id: other.id, name: "Hacked", email: "hacked@test.local" })
-    ).rejects.toThrow("You can only edit your own profile.");
+    await expect(updateUser(dev, { id: other.id, name: "Hacked" })).rejects.toThrow(
+      "You can only edit your own profile."
+    );
+    expect((await db.user.findUniqueOrThrow({ where: { id: other.id } })).name).not.toBe("Hacked");
   });
 
-  it("admin edit of a missing user returns 'not found'; duplicate email is rejected", async () => {
+  // Replaces "…; duplicate email is rejected": an update can no longer set an
+  // email at all, so it can't collide with another user's email either.
+  it("admin edit of a missing user returns 'not found'; another user's email in the update is ignored", async () => {
     const admin = await makeUser("ADMIN");
     const dev = await makeUser("DEVELOPER");
-    await expect(updateUser(admin, { id: "missing", name: "X", email: "x@test.local" })).rejects.toThrow(
-      "User was not found."
-    );
+    await expect(updateUser(admin, { id: "missing", name: "X" })).rejects.toThrow("User was not found.");
+
     const adminEmail = (await db.user.findUniqueOrThrow({ where: { id: admin.id } })).email;
-    await expect(updateUser(admin, { id: dev.id, name: "X", email: adminEmail })).rejects.toThrow(
-      "A user with this email already exists."
-    );
+    const devEmail = (await db.user.findUniqueOrThrow({ where: { id: dev.id } })).email;
+    setActor(admin);
+    expect(await updateUserAction({ id: dev.id, name: "X", email: adminEmail })).toMatchObject({ success: true });
+    expect((await db.user.findUniqueOrThrow({ where: { id: dev.id } })).email).toBe(devEmail);
   });
 
   it("profile shows PR count and feedback history", async () => {

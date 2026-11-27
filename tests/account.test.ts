@@ -6,7 +6,7 @@ import { setActor } from "./helpers/mock-guards";
 import { makePullRequest, makeUser, makeWorld, resetDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/auth/password";
-import { changePasswordSchema } from "@/validations/developer.schema";
+import { changePasswordSchema, updateUserSchema } from "@/validations/developer.schema";
 import { changeOwnPassword, changeUserRole } from "@/services/account.service";
 import { updateUser } from "@/services/developer.service";
 import { changeOwnPasswordAction, changeUserRoleAction } from "@/actions/account.actions";
@@ -27,45 +27,70 @@ async function userWithPassword(role: "ADMIN" | "DEVELOPER" | "REVIEWER" = "DEVE
   return { ...user, email, name };
 }
 
-describe("email change requires the current password (D4)", () => {
-  it("name-only edits do not need a password", async () => {
-    const me = await userWithPassword();
-    const updated = await updateUser(me, { id: me.id, name: "Renamed", email: me.email });
-    expect(updated.name).toBe("Renamed");
+/** The stored email, read straight from the database. */
+async function storedEmail(id: string): Promise<string> {
+  return (await db.user.findUniqueOrThrow({ where: { id } })).email;
+}
+
+// Replaces the old "email change requires the current password (D4)" tests:
+// the email can no longer be changed by anyone, so that rule no longer exists.
+describe("email can't be changed; the name still can", () => {
+  it("the update schema has no email (or currentPassword): they are dropped", () => {
+    const parsed = updateUserSchema.parse({ id: "u1", name: " New Name ", email: "x@test.local", currentPassword: "p" });
+    expect(parsed).toEqual({ id: "u1", name: "New Name" });
   });
 
-  it("changing your own email without a password is refused with a field error", async () => {
+  it("a user editing themselves: the name changes, the email stays", async () => {
     const me = await userWithPassword();
     setActor(me);
-    const result = await updateUserAction({ id: me.id, name: me.name, email: "new@test.local" });
-    expect(result).toEqual({
-      success: false,
-      error: "Enter your current password to change your email.",
-      fieldErrors: { currentPassword: ["Enter your current password to change your email."] },
-    });
+    const result = await updateUserAction({ id: me.id, name: "Renamed", email: "new@test.local" });
+    expect(result).toMatchObject({ success: true, data: { name: "Renamed", email: me.email } });
+    expect(await storedEmail(me.id)).toBe(me.email);
   });
 
-  it("a wrong password is refused; the right one works", async () => {
-    const me = await userWithPassword();
-    await expect(
-      updateUser(me, { id: me.id, name: me.name, email: "new@test.local", currentPassword: "wrong-pass" })
-    ).rejects.toThrow("Your current password is incorrect.");
-    const updated = await updateUser(me, { id: me.id, name: me.name, email: "NEW@test.local".toLowerCase(), currentPassword: PASSWORD });
-    expect(updated.email).toBe("new@test.local");
-  });
-
-  it("an admin changing ANOTHER user's email does not need a password", async () => {
-    const admin = await userWithPassword("ADMIN");
+  it("an admin editing another user: the name changes, the email stays", async () => {
+    const admin = await makeUser("ADMIN");
     const dev = await makeUser("DEVELOPER");
-    const updated = await updateUser(admin, { id: dev.id, name: "Dev", email: "changed@test.local" });
-    expect(updated.email).toBe("changed@test.local");
+    const before = await storedEmail(dev.id);
+    setActor(admin);
+    const result = await updateUserAction({ id: dev.id, name: "Dev Renamed", email: "changed@test.local" });
+    expect(result).toMatchObject({ success: true, data: { name: "Dev Renamed", email: before } });
+    expect(await storedEmail(dev.id)).toBe(before);
   });
 
-  it("an admin changing THEIR OWN email does need it", async () => {
+  it("an admin editing themselves: the email stays", async () => {
     const admin = await userWithPassword("ADMIN");
-    await expect(updateUser(admin, { id: admin.id, name: admin.name, email: "a2@test.local" })).rejects.toThrow(
-      /current password/
-    );
+    setActor(admin);
+    expect(await updateUserAction({ id: admin.id, name: "Admin Renamed", email: "a2@test.local" })).toMatchObject({
+      success: true,
+    });
+    expect(await storedEmail(admin.id)).toBe(admin.email);
+  });
+
+  it("a forged payload (email + correct current password + extra fields) still changes nothing but the name", async () => {
+    const me = await userWithPassword();
+    const other = await makeUser("DEVELOPER");
+    const otherEmail = await storedEmail(other.id);
+    setActor(me);
+    const result = await updateUserAction({
+      id: me.id,
+      name: "Forged",
+      email: otherEmail, // even another user's email: ignored, so no conflict either
+      currentPassword: PASSWORD,
+      role: "ADMIN",
+      passwordHash: "x",
+    });
+    expect(result.success).toBe(true);
+    const stored = await db.user.findUniqueOrThrow({ where: { id: me.id } });
+    expect(stored).toMatchObject({ name: "Forged", email: me.email, role: "DEVELOPER" });
+    expect(await verifyPassword(PASSWORD, stored.passwordHash)).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("passwordHash");
+  });
+
+  it("the service writes only the name", async () => {
+    const me = await userWithPassword();
+    const updated = await updateUser(me, { id: me.id, name: "Service Rename" });
+    expect(updated).toMatchObject({ name: "Service Rename", email: me.email });
   });
 });
 

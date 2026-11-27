@@ -10,15 +10,15 @@ export const createUserSchema = z.object({
   role: z.enum(MANAGED_ROLES, { error: "Choose Developer or Reviewer." }),
 });
 
+/**
+ * Edit a user: only the name can change. The email is set once, when the
+ * account is created (admin form or registration), and can't be changed.
+ * z.object() drops unknown keys, so a forged `email` in the request never
+ * reaches the service.
+ */
 export const updateUserSchema = z.object({
   id: idField("User"),
   name: requiredText("Name", 100),
-  email: emailField,
-  /**
-   * Required (checked in the service) only when you change YOUR OWN email.
-   * Name-only edits and admins editing other users do not need it.
-   */
-  currentPassword: z.string().max(72, "Password must be 72 characters or fewer.").optional(),
 });
 
 /** Change your own password (Settings / Profile). */
