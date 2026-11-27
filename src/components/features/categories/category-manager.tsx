@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Tags } from "lucide-react";
@@ -12,6 +12,7 @@ import {
 import { createCategoryAction, deleteCategoryAction, updateCategoryAction } from "@/actions/category.actions";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Textarea } from "@/components/ui/input";
 import { applyServerErrors, describedBy, FormField, FormMessage } from "@/components/ui/form-controls";
@@ -83,15 +84,14 @@ function CategoryForm({
 export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [pending, startTransition] = useTransition();
 
-  function remove(category: CategoryRow) {
-    if (!window.confirm(`Delete the category "${category.name}"?`)) return;
+  /** Runs after the user confirms. An error message keeps the dialog open and is shown there. */
+  async function remove(category: CategoryRow): Promise<string | null> {
     setMessage(null);
-    startTransition(async () => {
-      const result = await deleteCategoryAction({ id: category.id });
-      setMessage(result.success ? { type: "success", text: `"${category.name}" was deleted.` } : { type: "error", text: result.error });
-    });
+    const result = await deleteCategoryAction({ id: category.id });
+    if (!result.success) return result.error;
+    setMessage({ type: "success", text: `"${category.name}" was deleted.` });
+    return null;
   }
 
   return (
@@ -143,16 +143,21 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
                     >
                       {editingId === c.id ? "Close" : "Edit"}
                     </Button>
-                    <Button
+                    <ConfirmButton
                       size="sm"
                       variant="dangerSoft"
-                      disabled={pending}
                       aria-label={`Delete ${c.name}`}
                       title={c.comments + c.resources + c.progress > 0 ? "In use: it can be renamed but not deleted." : undefined}
-                      onClick={() => remove(c)}
+                      dialog={{
+                        title: "Delete category?",
+                        description: `"${c.name}" will be permanently deleted.`,
+                        confirmLabel: "Delete",
+                        tone: "danger",
+                      }}
+                      onConfirm={() => remove(c)}
                     >
                       Delete
-                    </Button>
+                    </ConfirmButton>
                   </div>
                 </TableCell>
               </TableRow>

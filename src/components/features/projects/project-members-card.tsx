@@ -7,6 +7,7 @@ import { addProjectMemberAction, removeProjectMemberAction } from "@/actions/pro
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Label, Select } from "@/components/ui/input";
@@ -85,18 +86,28 @@ export function ProjectMembersCard({
                   <TableCell className="text-right tabular-nums">{m.pullRequestCount}</TableCell>
                   {canManage ? (
                     <TableCell className="text-right">
-                      <Button
+                      <ConfirmButton
                         size="sm"
                         variant="dangerSoft"
                         disabled={pending}
                         aria-label={`Remove ${m.name} from the project`}
-                        onClick={() => {
-                          if (!window.confirm(`Remove ${m.name} from this project? Their pull requests are kept.`)) return;
-                          run(() => removeProjectMemberAction({ projectId, userId: m.userId }), `${m.name} was removed.`);
+                        dialog={{
+                          title: "Remove member?",
+                          description: `${m.name} will leave this project. Their pull requests are kept.`,
+                          confirmLabel: "Remove",
+                          tone: "danger",
+                        }}
+                        onConfirm={async () => {
+                          // An error keeps the dialog open and is shown inside it.
+                          setMessage(null);
+                          const result = await removeProjectMemberAction({ projectId, userId: m.userId });
+                          if (!result.success) return result.error;
+                          setMessage({ type: "success", text: `${m.name} was removed.` });
+                          return null;
                         }}
                       >
                         Remove
-                      </Button>
+                      </ConfirmButton>
                     </TableCell>
                   ) : null}
                 </TableRow>

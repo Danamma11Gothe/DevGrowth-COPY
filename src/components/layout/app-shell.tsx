@@ -27,7 +27,7 @@ import {
 import { logoutAction } from "@/actions/auth.actions";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-dialog";
 import { cn, focusRing } from "@/lib/cn";
 import { ROLE_LABEL, type NavIcon, type NavItem } from "@/lib/navigation";
 
@@ -162,11 +162,17 @@ export function AppShell({
               <p className="text-xs leading-tight text-zinc-500">{user.email}</p>
             </div>
             <Badge variant={ROLE_BADGE[user.role]}>{ROLE_LABEL[user.role]}</Badge>
+            {/* Asks first; on confirm the dialog submits this form (logoutAction). */}
             <form action={logoutAction}>
-              <Button type="submit" variant="ghost" size="sm" aria-label="Log out">
+              <ConfirmButton
+                variant="ghost"
+                size="sm"
+                aria-label="Log out"
+                dialog={{ title: "Log out?", description: "You will need to sign in again.", confirmLabel: "Log out" }}
+              >
                 <LogOut aria-hidden className="size-4" />
                 <span className="hidden sm:inline">Log out</span>
-              </Button>
+              </ConfirmButton>
             </form>
           </div>
         </header>

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import type { ResourceType } from "@prisma/client";
 import { deleteLearningResourceAction } from "@/actions/learning-resource.actions";
-import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-dialog";
 import { panelSurface } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { LearningResourceForm } from "@/components/features/learning/learning-resource-form";
@@ -18,8 +18,6 @@ export function ResourceAdminActions({
   categories: { id: string; name: string }[];
 }) {
   const [editing, setEditing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
 
   if (editing) {
     return (
@@ -39,23 +37,24 @@ export function ResourceAdminActions({
       <Button size="sm" variant="edit" onClick={() => setEditing(true)} aria-label={`Edit ${resource.title}`}>
         Edit
       </Button>
-      <Button
+      <ConfirmButton
         size="sm"
         variant="dangerSoft"
-        disabled={pending}
         aria-label={`Delete ${resource.title}`}
-        onClick={() => {
-          if (!window.confirm(`Delete "${resource.title}"?`)) return;
-          setError(null);
-          startTransition(async () => {
-            const result = await deleteLearningResourceAction({ id: resource.id });
-            if (!result.success) setError(result.error);
-          });
+        dialog={{
+          title: "Delete resource?",
+          description: `"${resource.title}" will be permanently deleted.`,
+          confirmLabel: "Delete",
+          tone: "danger",
+        }}
+        onConfirm={async () => {
+          // An error keeps the dialog open and is shown inside it.
+          const result = await deleteLearningResourceAction({ id: resource.id });
+          return result.success ? null : result.error;
         }}
       >
         Delete
-      </Button>
-      {error ? <Alert variant="error">{error}</Alert> : null}
+      </ConfirmButton>
     </div>
   );
 }
