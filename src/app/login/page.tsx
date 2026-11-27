@@ -1,38 +1,50 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { TrendingUp } from "lucide-react";
 import { auth } from "@/auth/auth";
-import { ROLE_HOME } from "@/authorization/role-paths";
+import { REGISTER_PATH, ROLE_HOME } from "@/authorization/role-paths";
+import { isSelfRegistrationEnabled } from "@/services/registration.service";
+import { Alert } from "@/components/ui/alert";
+import { AuthSplitLayout } from "@/components/layout/auth-split-layout";
 import { LoginForm } from "@/components/features/auth/login-form";
+import { authLinkClass } from "@/components/features/auth/auth-link";
 
-export const metadata: Metadata = { title: "Log in" };
+export const metadata: Metadata = { title: "Sign in" };
+
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 /**
  * /login — public page (Server Component).
  * Already logged in? Go to your dashboard (the middleware usually does this
  * first; this is a second check). The form itself is a Client Component.
+ *
+ * ?registered=1 (and ONLY that exact value) shows "Account created". Nothing
+ * else is read from the URL: no email is ever prefilled from it.
  */
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: Props) {
   const session = await auth();
   if (session?.user?.role) {
     redirect(ROLE_HOME[session.user.role]);
   }
+  const justRegistered = (await searchParams).registered === "1";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-12">
-      <div className="w-full max-w-2xl">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-            <TrendingUp aria-hidden className="size-6" />
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900">DevGrowth</h1>
-          <p className="mt-1 text-sm text-zinc-500">Code Review Learning &amp; Developer Improvement Platform</p>
-        </div>
-
-        <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8">
-          <LoginForm />
-        </div>
-      </div>
-    </main>
+    <AuthSplitLayout>
+      <h1 className="mb-6 text-2xl font-semibold tracking-tight text-zinc-900">Sign in</h1>
+      {justRegistered ? (
+        <Alert variant="success" className="mb-6">
+          Account created. You can sign in now.
+        </Alert>
+      ) : null}
+      <LoginForm />
+      {isSelfRegistrationEnabled() ? (
+        <p className="mt-6 text-center text-sm text-zinc-600">
+          Don&apos;t have an account?{" "}
+          <Link href={REGISTER_PATH} className={authLinkClass}>
+            Create account
+          </Link>
+        </p>
+      ) : null}
+    </AuthSplitLayout>
   );
 }

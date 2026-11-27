@@ -28,6 +28,21 @@ describe("middleware redirects (getRedirectForPath)", () => {
     expect(getRedirectForPath("/", "ADMIN")).toBe("/admin/dashboard");
   });
 
+  it("logged-out users can open /register", () => {
+    expect(getRedirectForPath("/register", undefined)).toBeNull();
+  });
+
+  it("logged-in users on /register go to their own home (every role)", () => {
+    expect(getRedirectForPath("/register", "ADMIN")).toBe("/admin/dashboard");
+    expect(getRedirectForPath("/register", "DEVELOPER")).toBe("/developer/dashboard");
+    expect(getRedirectForPath("/register", "REVIEWER")).toBe("/reviewer/dashboard");
+  });
+
+  it("look-alikes of /register are not treated as the register page", () => {
+    expect(getRedirectForPath("/registers", "ADMIN")).toBeNull();
+    expect(getRedirectForPath("/register/extra", "ADMIN")).toBeNull();
+  });
+
   it("a user typing another role's URL is sent to their own home", () => {
     expect(getRedirectForPath("/admin/users", "DEVELOPER")).toBe("/developer/dashboard");
     expect(getRedirectForPath("/developer/profile", "REVIEWER")).toBe("/reviewer/dashboard");

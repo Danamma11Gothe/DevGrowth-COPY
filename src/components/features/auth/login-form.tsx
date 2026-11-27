@@ -19,14 +19,13 @@ import { cn } from "@/lib/cn";
 type RoleOption = {
   value: LoginInput["role"];
   label: string;
-  description: string;
   icon: LucideIcon;
 };
 
 const ROLE_OPTIONS: RoleOption[] = [
-  { value: "ADMIN", label: "Admin", description: "Manage projects, people and learning resources.", icon: ShieldCheck },
-  { value: "DEVELOPER", label: "Developer", description: "See your pull requests, feedback and progress.", icon: Code },
-  { value: "REVIEWER", label: "Reviewer", description: "Review pull requests and guide developers.", icon: ClipboardCheck },
+  { value: "ADMIN", label: "Admin", icon: ShieldCheck },
+  { value: "DEVELOPER", label: "Developer", icon: Code },
+  { value: "REVIEWER", label: "Reviewer", icon: ClipboardCheck },
 ];
 
 /**
@@ -67,16 +66,16 @@ export function LoginForm() {
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
       <fieldset>
         <legend className="mb-3 text-sm font-medium text-zinc-800">Sign in as</legend>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {ROLE_OPTIONS.map(({ value, label, description, icon: Icon }) => (
+        <div className="grid grid-cols-3 gap-3">
+          {ROLE_OPTIONS.map(({ value, label, icon: Icon }) => (
             <label
               key={value}
               className={cn(
-                "relative flex cursor-pointer flex-col gap-2 rounded-lg border bg-white p-4 shadow-sm transition",
-                "hover:border-indigo-300 hover:shadow",
-                "has-checked:border-indigo-600 has-checked:ring-1 has-checked:ring-indigo-600",
+                "relative flex cursor-pointer flex-col items-center gap-2 rounded-lg border bg-white px-2 py-4 shadow-sm transition",
+                "hover:border-indigo-400 hover:shadow",
+                "has-checked:border-indigo-600 has-checked:bg-indigo-50 has-checked:ring-1 has-checked:ring-indigo-600",
                 "has-focus-visible:ring-2 has-focus-visible:ring-indigo-500 has-focus-visible:ring-offset-2",
-                "border-zinc-200"
+                "border-zinc-300"
               )}
             >
               {/* A real radio button: arrow keys and Space work out of the box. */}
@@ -90,14 +89,13 @@ export function LoginForm() {
                 <Icon aria-hidden className="size-5" />
               </span>
               <span className="text-sm font-semibold text-zinc-900">{label}</span>
-              <span className="text-xs leading-snug text-zinc-500">{description}</span>
             </label>
           ))}
         </div>
+        <FieldError id="login-role-error" message={errors.role ? "Choose a role." : undefined} />
       </fieldset>
 
-      {selectedRole ? (
-        <div className="space-y-4">
+      <div className="space-y-4">
           {serverError ? <Alert variant="error">{serverError}</Alert> : null}
 
           <div>
@@ -140,12 +138,9 @@ export function LoginForm() {
           </div>
 
           <Button type="submit" loading={isSubmitting} className="w-full">
-            {isSubmitting ? "Signing in…" : "Log in"}
+            {isSubmitting ? "Signing in…" : "Sign in"}
           </Button>
-        </div>
-      ) : (
-        <p className="text-center text-sm text-zinc-500">Choose a role to continue.</p>
-      )}
+      </div>
     </form>
   );
 }

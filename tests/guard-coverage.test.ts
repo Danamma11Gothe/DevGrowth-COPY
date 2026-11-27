@@ -43,8 +43,13 @@ describe("guard coverage", () => {
       const functions = source.split(/(?=export async function )/).filter((part) => part.startsWith("export async function "));
       for (const fn of functions) {
         const name = fn.match(/export async function (\w+)/)?.[1] ?? "?";
-        // loginAction is the one public action (nobody is logged in yet); logout only clears the cookie.
-        if (name === "loginAction" || name === "logoutAction") continue;
+        // Public actions (explicit allowlist, nothing else may skip the guard):
+        // - loginAction: nobody is logged in yet
+        // - logoutAction: only clears the cookie
+        // - registerAction: self-registration for logged-out visitors. It is protected
+        //   instead by Zod, a per-IP rate limit, the ALLOW_SELF_REGISTRATION kill
+        //   switch and a hard-coded DEVELOPER role (tests/registration.test.ts).
+        if (name === "loginAction" || name === "logoutAction" || name === "registerAction") continue;
         if (!GUARD.test(fn)) missing.push(`${path.basename(file)}: ${name}`);
       }
     }

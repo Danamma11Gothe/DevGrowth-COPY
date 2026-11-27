@@ -28,6 +28,8 @@ export function ChartFrame({
   children: ReactNode;
 }) {
   const summaryId = useId();
+  // Nothing to draw (e.g. a brand-new developer): one short line instead of an empty chart.
+  const hasData = rows.some((row) => row.value > 0);
   return (
     <Card>
       <CardHeader>
@@ -35,6 +37,10 @@ export function ChartFrame({
         {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
       <CardContent className="space-y-3">
+        {!hasData ? (
+          <p className="py-6 text-center text-sm text-zinc-600">No data yet.</p>
+        ) : (
+        <>
         <figure aria-describedby={summaryId} className="m-0">
           {/* The picture is decorative for assistive tech: hidden AND inert, so nothing in it can take focus. */}
           <div aria-hidden="true" inert className="h-56 w-full">
@@ -70,6 +76,8 @@ export function ChartFrame({
             </tbody>
           </table>
         </details>
+        </>
+        )}
       </CardContent>
     </Card>
   );

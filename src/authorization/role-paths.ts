@@ -10,6 +10,12 @@ import type { Role } from "@prisma/client";
 
 export const LOGIN_PATH = "/login";
 
+/** Public self-registration page (new accounts are always Developers). */
+export const REGISTER_PATH = "/register";
+
+/** Where a successful registration goes: the login page with a success message. */
+export const REGISTERED_LOGIN_PATH = "/login?registered=1";
+
 /** Clears a stale session cookie, then sends the user to /login. */
 export const SESSION_ENDED_PATH = "/session-ended";
 
@@ -41,7 +47,8 @@ const SEGMENT_OWNER: Record<string, Role> = {
  * security check is requireRole() in each role layout and in every action.
  */
 export function getRedirectForPath(pathname: string, role: Role | undefined): string | null {
-  if (pathname === LOGIN_PATH) {
+  // Public pages for logged-out visitors; a logged-in user goes to their dashboard.
+  if (pathname === LOGIN_PATH || pathname === REGISTER_PATH) {
     return role ? ROLE_HOME[role] : null;
   }
   if (pathname === "/") {

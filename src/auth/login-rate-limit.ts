@@ -28,8 +28,56 @@ const MAX_TRACKED_KEYS = 10_000;
 
 // Kept on globalThis so the server action and the Auth.js route handler share
 // ONE store even if the bundler loads this module twice.
-const globalStore = globalThis as unknown as { loginFailures?: Map<string, number[]> };
-const failures: Map<string, number[]> = (globalStore.loginFailures ??= new Map());
+const globalStore = globalThis as unknown as { rateLimitStores?: Map<string, Map<string, number[]>> };
+const stores: Map<string, Map<string, number[]>> = (globalStore.rateLimitStores ??= new Map());
+
+/**
+ * A sliding-window counter: at most `max` recorded events per key within
+ * `windowMs`. Each limiter has its own store (login failures, registrations, ...).
+ * Same limits as above: in memory, per process.
+ */
+export type RateLimiter = {
+  isBlocked(key: string, now?: number): boolean;
+  record(key: string, now?: number): void;
+  clear(key: string): void;
+  reset(): void;
+};
+
+export function createRateLimiter(name: string, max: number, windowMs: number): RateLimiter {
+  let store = stores.get(name);
+  if (!store) {
+    store = new Map();
+    stores.set(name, store);
+  }
+  const events = store;
+
+  function recent(key: string, now: number): number[] {
+    const kept = (events.get(key) ?? []).filter((time) => now - time < windowMs);
+    if (kept.length) events.set(key, kept);
+    else events.delete(key);
+    return kept;
+  }
+
+  return {
+    isBlocked: (key, now = Date.now()) => recent(key, now).length >= max,
+    record(key, now = Date.now()) {
+      events.set(key, [...recent(key, now), now].slice(-max));
+      if (events.size > MAX_TRACKED_KEYS) {
+        for (const k of events.keys()) recent(k, now); // drop expired entries
+        while (events.size > MAX_TRACKED_KEYS) {
+          const oldest = events.keys().next().value;
+          if (oldest === undefined) break;
+          events.delete(oldest);
+        }
+      }
+    },
+    clear: (key) => void events.delete(key),
+    reset: () => events.clear(),
+  };
+}
+
+/** Failed logins: 5 per email + IP in 15 minutes. */
+const loginFailures = createRateLimiter("login-failures", MAX_FAILED_ATTEMPTS, WINDOW_MS);
 
 /** The client IP: the LAST X-Forwarded-For entry (added by the closest proxy). */
 export function clientIpFromHeaders(headers: Pick<Headers, "get"> | undefined | null): string {
@@ -42,35 +90,23 @@ export function loginAttemptKey(email: string, ip: string): string {
   return `${email.trim().toLowerCase()}|${ip}`;
 }
 
-function recentFailures(key: string, now: number): number[] {
-  const recent = (failures.get(key) ?? []).filter((time) => now - time < WINDOW_MS);
-  if (recent.length) failures.set(key, recent);
-  else failures.delete(key);
-  return recent;
-}
-
 export function isLoginBlocked(key: string, now: number = Date.now()): boolean {
-  return recentFailures(key, now).length >= MAX_FAILED_ATTEMPTS;
+  return loginFailures.isBlocked(key, now);
 }
 
 export function recordLoginFailure(key: string, now: number = Date.now()): void {
-  const recent = recentFailures(key, now);
-  failures.set(key, [...recent, now].slice(-MAX_FAILED_ATTEMPTS));
-  if (failures.size > MAX_TRACKED_KEYS) {
-    for (const k of failures.keys()) recentFailures(k, now); // drop expired entries
-    while (failures.size > MAX_TRACKED_KEYS) {
-      const oldest = failures.keys().next().value;
-      if (oldest === undefined) break;
-      failures.delete(oldest);
-    }
-  }
+  loginFailures.record(key, now);
 }
 
 export function clearLoginFailures(key: string): void {
-  failures.delete(key);
+  loginFailures.clear(key);
 }
 
 /** Tests only. */
 export function resetLoginRateLimit(): void {
-  failures.clear();
+  loginFailures.reset();
 }
+
+/** Self-registration: at most 5 account-creation attempts per IP per hour. */
+export const MAX_REGISTRATIONS_PER_HOUR = 5;
+export const registrationLimiter = createRateLimiter("registrations", MAX_REGISTRATIONS_PER_HOUR, 60 * 60 * 1000);
