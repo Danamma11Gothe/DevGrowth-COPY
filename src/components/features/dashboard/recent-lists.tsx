@@ -20,7 +20,7 @@ export function RecentPullRequestsList({
 }) {
   if (pullRequests.length === 0) return <EmptyState icon={GitPullRequest} title={emptyText} />;
   return (
-    <ul className="divide-y divide-zinc-100">
+    <ul className="divide-y divide-zinc-200">
       {pullRequests.map((pr) => (
         <li key={pr.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
           <Link href={`${basePath}/pull-requests/${pr.id}`} className={rowLink}>
@@ -49,7 +49,7 @@ export function RecentCommentsList({
 }) {
   if (comments.length === 0) return <EmptyState icon={MessageSquareText} title={emptyText} />;
   return (
-    <ul className="divide-y divide-zinc-100">
+    <ul className="divide-y divide-zinc-200">
       {comments.map((c) => (
         <li key={c.id} className="space-y-1 py-2.5 text-sm">
           <div className="flex flex-wrap items-center gap-2">

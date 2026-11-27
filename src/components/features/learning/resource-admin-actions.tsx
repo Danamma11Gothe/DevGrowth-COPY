@@ -5,6 +5,8 @@ import type { ResourceType } from "@prisma/client";
 import { deleteLearningResourceAction } from "@/actions/learning-resource.actions";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { panelSurface } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
 import { LearningResourceForm } from "@/components/features/learning/learning-resource-form";
 
 /** Admin-only Edit / Delete controls for one resource. The page refreshes via revalidatePath. */
@@ -21,7 +23,7 @@ export function ResourceAdminActions({
 
   if (editing) {
     return (
-      <div className="mt-3 rounded-md border border-zinc-200 p-4">
+      <div className={cn(panelSurface, "mt-3")}>
         <LearningResourceForm
           resource={resource}
           categories={categories}

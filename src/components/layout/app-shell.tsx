@@ -90,7 +90,7 @@ export function AppShell({
       <aside
         id="app-sidebar"
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-zinc-200 bg-white transition-transform",
+          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-zinc-300 bg-white transition-transform",
           sidebarOpen ? "translate-x-0" : "-translate-x-full",
           "lg:translate-x-0"
         )}
@@ -98,7 +98,7 @@ export function AppShell({
           if (event.key === "Escape") closeSidebar();
         }}
       >
-        <div className="flex h-14 items-center justify-between gap-2 border-b border-zinc-200 px-4">
+        <div className="flex h-14 items-center justify-between gap-2 border-b border-zinc-300 px-4">
           <Link href={navItems[0]?.href ?? "/"} className={cn("flex items-center gap-2 rounded-md", focusRing)}>
             <span className="flex size-7 items-center justify-center rounded-md bg-indigo-600 text-white">
               <TrendingUp aria-hidden className="size-4" />
@@ -144,7 +144,7 @@ export function AppShell({
       </aside>
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-zinc-200 bg-white/90 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-zinc-300 bg-white/90 px-4 backdrop-blur sm:px-6">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}

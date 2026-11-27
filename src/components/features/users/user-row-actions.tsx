@@ -5,6 +5,7 @@ import type { Role } from "@prisma/client";
 import { changeUserRoleAction } from "@/actions/account.actions";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { panelSurface } from "@/components/ui/card";
 import { Label, Select } from "@/components/ui/input";
 import { ROLE_LABEL } from "@/lib/navigation";
 import { EditProfileForm } from "@/components/features/users/edit-profile-form";
@@ -83,7 +84,7 @@ export function UserRowActions({
       </div>
       {message ? <Alert variant={message.type}>{message.text}</Alert> : null}
       {editing ? (
-        <div className="rounded-md border border-zinc-200 p-4">
+        <div className={panelSurface}>
           <EditProfileForm user={user} isSelf={isSelf} />
         </div>
       ) : null}

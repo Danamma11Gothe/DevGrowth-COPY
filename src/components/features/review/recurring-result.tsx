@@ -12,8 +12,8 @@ export function RecurringResultCard({ result }: { result: RecurringFeedbackResul
       aria-label="Recurring feedback check"
       className={
         result.isRecurring
-          ? "rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
-          : "rounded-md border border-zinc-200 bg-zinc-50 p-4 text-sm text-zinc-800"
+          ? "rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 shadow-sm"
+          : "rounded-lg border border-zinc-300 bg-zinc-50 p-4 text-sm text-zinc-800 shadow-sm"
       }
     >
       <div className="flex flex-wrap items-center gap-2">

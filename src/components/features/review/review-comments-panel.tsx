@@ -12,7 +12,7 @@ import { COMMENT_STATUS_BADGE, COMMENT_STATUS_LABELS, formatDate, humanize, SEVE
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, type ButtonVariant } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, panelSurface } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AddReviewCommentForm } from "@/components/features/review/add-review-comment-form";
@@ -96,7 +96,7 @@ export function ReviewCommentsPanel({
         {isFetching && thread.comments.length === 0 ? <Skeleton className="h-16 w-full" /> : null}
 
         {thread.canComment ? (
-          <div className="border-t border-zinc-100 pt-4">
+          <div className="border-t border-zinc-200 pt-4">
             <h3 className="mb-3 text-sm font-semibold text-zinc-900">Add a review comment</h3>
             <AddReviewCommentForm
               pullRequestId={pullRequestId}
@@ -135,7 +135,7 @@ function CommentItem({
   }
 
   return (
-    <li className="rounded-md border border-zinc-200 p-4">
+    <li className={panelSurface}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium text-zinc-900">{comment.reviewer.name}</span>
         <span className="text-zinc-400" aria-hidden>

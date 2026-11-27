@@ -6,7 +6,7 @@ import { getTeamInsights, listRecurringIssues, type RecurringIssue } from "@/ser
 import { getDeveloperImprovementTrend } from "@/services/feedback-analysis.service";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, panelSurface } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/layout/page-header";
@@ -57,7 +57,7 @@ export async function RecurringIssuesScreen({ user }: { user: CurrentUser }) {
                   <section
                     key={`${issue.developer.id}-${categoryId}`}
                     aria-label={`${group.name}: ${issue.developer.name}`}
-                    className="rounded-md border border-zinc-200 p-4"
+                    className={panelSurface}
                   >
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                       {user.role === "DEVELOPER" ? (

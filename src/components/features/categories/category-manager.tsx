@@ -16,6 +16,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Textarea } from "@/components/ui/input";
 import { applyServerErrors, describedBy, FormField, FormMessage } from "@/components/ui/form-controls";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cardSurface } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
 
 export type CategoryRow = {
   id: string;
@@ -94,7 +96,7 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
 
   return (
     <div className="space-y-6">
-      <div className="max-w-md rounded-lg border border-zinc-200 bg-white p-5 shadow-sm">
+      <div className={cn(cardSurface, "max-w-md p-6")}>
         <h2 className="mb-3 text-sm font-semibold text-zinc-900">New category</h2>
         <CategoryForm />
       </div>

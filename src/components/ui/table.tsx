@@ -1,10 +1,11 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
+import { cardSurface } from "@/components/ui/card";
 
 /** A basic data table. Scrolls sideways on small screens instead of breaking the layout. */
 export function Table({ className, ...props }: ComponentProps<"table">) {
   return (
-    <div className="w-full overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+    <div className={cn(cardSurface, "w-full overflow-x-auto")}>
       <table className={cn("w-full border-collapse text-left text-sm", className)} {...props} />
     </div>
   );
@@ -19,7 +20,7 @@ export function TableHeader({ className, ...props }: ComponentProps<"thead">) {
 }
 
 export function TableBody({ className, ...props }: ComponentProps<"tbody">) {
-  return <tbody className={cn("divide-y divide-zinc-100", className)} {...props} />;
+  return <tbody className={cn("divide-y divide-zinc-200", className)} {...props} />;
 }
 
 export function TableRow({ className, ...props }: ComponentProps<"tr">) {
@@ -31,7 +32,7 @@ export function TableHead({ className, scope = "col", ...props }: ComponentProps
     <th
       scope={scope}
       className={cn(
-        "border-b border-zinc-200 px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-zinc-500",
+        "border-b border-zinc-300 px-4 py-3 text-xs font-medium uppercase tracking-wide text-zinc-600",
         className
       )}
       {...props}
