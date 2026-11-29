@@ -17,6 +17,7 @@ import { NewProjectPanel } from "@/components/features/projects/new-project-pane
 import { ProjectForm } from "@/components/features/projects/project-form";
 import { ProjectMembersCard, type MemberRow } from "@/components/features/projects/project-members-card";
 import { ProjectStatusBadge } from "@/components/features/projects/project-status-badge";
+import { RepositoryLink } from "@/components/features/projects/repository-link";
 import { PullRequestsTable } from "@/components/features/pull-requests/pull-requests-table";
 
 /*
@@ -73,7 +74,14 @@ export async function ProjectDetailScreen({ user, projectId }: { user: CurrentUs
       <ToggleSection label="Edit project" variant="edit">
         <Card className="w-full sm:w-[28rem]">
           <CardContent>
-            <ProjectForm project={{ id: project.id, name: project.name, description: project.description }} />
+            <ProjectForm
+              project={{
+                id: project.id,
+                name: project.name,
+                description: project.description,
+                repositoryUrl: project.repositoryUrl,
+              }}
+            />
           </CardContent>
         </Card>
       </ToggleSection>
@@ -88,6 +96,8 @@ export async function ProjectDetailScreen({ user, projectId }: { user: CurrentUs
         <span>{project.developerCount} developer{project.developerCount === 1 ? "" : "s"}</span>
         <span aria-hidden>·</span>
         <span>{project.pullRequestCount} pull request{project.pullRequestCount === 1 ? "" : "s"}</span>
+        <span aria-hidden>·</span>
+        <RepositoryLink url={project.repositoryUrl} />
       </div>
       {actions ? <div className="mb-6">{actions}</div> : null}
 

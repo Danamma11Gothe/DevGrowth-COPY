@@ -1,7 +1,16 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { Actor } from "@/types/actor";
-import { badRequest, conflict, forbidden, notFound, rethrowPrismaError } from "@/lib/errors";
+import {
+  AppError,
+  badRequest,
+  conflict,
+  forbidden,
+  isPrismaError,
+  notFound,
+  rethrowPrismaError,
+  type PrismaErrorMessages,
+} from "@/lib/errors";
 import { assertCanReadProject, isAdmin, projectScope } from "@/authorization/policies";
 import type {
   CreateProjectInput,
@@ -28,6 +37,7 @@ const projectSelect = {
   id: true,
   name: true,
   description: true,
+  repositoryUrl: true,
   createdAt: true,
   updatedAt: true,
   _count: { select: { members: true, pullRequests: true } },
@@ -53,6 +63,8 @@ export type ProjectOverview = {
   id: string;
   name: string;
   description: string | null;
+  /** GitHub repository link set by an admin; null = "Not Connected". */
+  repositoryUrl: string | null;
   developerCount: number;
   pullRequestCount: number;
   /** Derived from pull request statuses, not stored. */
@@ -63,6 +75,7 @@ const overviewSelect = {
   id: true,
   name: true,
   description: true,
+  repositoryUrl: true,
   _count: {
     select: {
       members: { where: { user: { role: "DEVELOPER" } } },
@@ -82,6 +95,7 @@ function toOverview(project: Prisma.ProjectGetPayload<{ select: typeof overviewS
     id: project.id,
     name: project.name,
     description: project.description,
+    repositoryUrl: project.repositoryUrl,
     developerCount: project._count.members,
     pullRequestCount: project._count.pullRequests,
     status: project.pullRequests.length > 0 ? "ACTIVE" : "IDLE",
@@ -148,11 +162,43 @@ export async function createProject(
   data: CreateProjectInput
 ): Promise<ProjectSummary> {
   assertAdmin(actor, "Only admins can create projects.");
+  await assertRepositoryAvailable(data.repositoryUrl);
   try {
     return await db.project.create({ data, select: projectSelect });
   } catch (error) {
-    rethrowPrismaError(error, { unique: UNIQUE_NAME });
+    rethrowProjectError(error, { unique: UNIQUE_NAME });
   }
+}
+
+/**
+ * Every project has its OWN repository: a URL already connected to another
+ * project is refused, with a message under the URL field. The unique index on
+ * Project.repositoryUrl is the real guarantee (it also covers two admins
+ * saving at the same moment); this check just gives the friendlier message.
+ */
+async function assertRepositoryAvailable(repositoryUrl: string | null, projectId?: string): Promise<void> {
+  if (!repositoryUrl) return;
+  const owner = await db.project.findFirst({
+    where: { repositoryUrl, ...(projectId ? { NOT: { id: projectId } } : {}) },
+    select: { name: true },
+  });
+  if (owner) throw repositoryTaken(`This repository is already connected to the project "${owner.name}".`);
+}
+
+const REPOSITORY_TAKEN = "This repository is already connected to another project.";
+
+function repositoryTaken(message: string): AppError {
+  return new AppError("CONFLICT", message, {
+    repositoryUrl: [`${message} Each project needs its own repository.`],
+  });
+}
+
+/** Like rethrowPrismaError, but tells a duplicate repository apart from a duplicate name. */
+function rethrowProjectError(error: unknown, messages: PrismaErrorMessages): never {
+  if (isPrismaError(error, "P2002") && String(error.meta?.target ?? "").includes("repositoryUrl")) {
+    throw repositoryTaken(REPOSITORY_TAKEN);
+  }
+  rethrowPrismaError(error, messages);
 }
 
 export async function updateProject(
@@ -160,10 +206,11 @@ export async function updateProject(
   { id, ...data }: UpdateProjectInput
 ): Promise<ProjectSummary> {
   assertAdmin(actor, "Only admins can edit projects.");
+  await assertRepositoryAvailable(data.repositoryUrl, id);
   try {
     return await db.project.update({ where: { id }, data, select: projectSelect });
   } catch (error) {
-    rethrowPrismaError(error, { unique: UNIQUE_NAME, notFound: "Project was not found." });
+    rethrowProjectError(error, { unique: UNIQUE_NAME, notFound: "Project was not found." });
   }
 }
 

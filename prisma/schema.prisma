@@ -46,6 +46,13 @@ enum ResourceType {
   TUTORIAL
 }
 
+// Whether a DevGrowth pull request was also opened on GitHub.
+enum GithubSyncStatus {
+  NOT_SYNCED
+  SYNCED
+  FAILED
+}
+
 enum ProgressEventType {
   MISTAKE_FLAGGED
   MISTAKE_RESOLVED
@@ -62,18 +69,26 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  projectMemberships ProjectMember[]
-  pullRequests       PullRequest[]
-  reviewComments     ReviewComment[]
-  progressHistory    ProgressHistory[]
+  projectMemberships   ProjectMember[]
+  pullRequests         PullRequest[]     @relation("PullRequestDeveloper")
+  // Pull requests this user (a REVIEWER) was assigned to review.
+  assignedPullRequests PullRequest[]     @relation("PullRequestReviewer")
+  reviewComments       ReviewComment[]
+  progressHistory      ProgressHistory[]
 }
 
 model Project {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  name          String   @unique
+  description   String?
+  // This project's OWN GitHub repository, e.g. https://github.com/company/buildpulse.
+  // Entered by an admin per project; there is no default. Stored normalised
+  // (lower-case, no trailing "/" or ".git"), and unique so two projects can
+  // never share a repository. Optional: NULL = "Not Connected" (SQLite allows
+  // many NULLs under a unique index). Pull requests read it via their project.
+  repositoryUrl String?  @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   members      ProjectMember[]
   pullRequests PullRequest[]
@@ -93,17 +108,35 @@ model ProjectMember {
 }
 
 model PullRequest {
-  id          String            @id @default(cuid())
-  title       String
-  number      Int
-  description String?
-  status      PullRequestStatus @default(OPEN)
-  developerId String
-  projectId   String
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id               String            @id @default(cuid())
+  title            String
+  number           Int
+  description      String?
+  status           PullRequestStatus @default(OPEN)
+  developerId      String
+  projectId        String
+  // Branches as typed by the developer (e.g. feature/login -> main).
+  // Optional in the database so pull requests created before branches existed
+  // keep working; new pull requests must provide both (pull-request.schema.ts).
+  // The GitHub repository is NOT stored here: it is read from the project.
+  sourceBranch     String?
+  targetBranch     String?
+  // Reviewer chosen at creation: must be a REVIEWER who is a member of the
+  // project. Optional; if that user is deleted the PR stays, unassigned.
+  reviewerId       String?
+  // GitHub copy of this pull request (src/services/github-sync.service.ts).
+  // NOT_SYNCED: sync off, no repository, or created as MERGED/CLOSED.
+  // githubSyncError is a short, user-safe message (never the token or a raw body).
+  githubPrNumber   Int?
+  githubUrl        String?
+  githubSyncStatus GithubSyncStatus  @default(NOT_SYNCED)
+  githubSyncError  String?
+  githubSyncedAt   DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 
-  developer User    @relation(fields: [developerId], references: [id], onDelete: Restrict)
+  developer User    @relation("PullRequestDeveloper", fields: [developerId], references: [id], onDelete: Restrict)
+  reviewer  User?   @relation("PullRequestReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   reviewComments  ReviewComment[]
@@ -111,6 +144,7 @@ model PullRequest {
 
   @@unique([projectId, number])
   @@index([developerId])
+  @@index([reviewerId])
   @@index([projectId, status])
 }
 

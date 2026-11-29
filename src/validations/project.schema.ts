@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { idField, optionalText, requiredText } from "@/validations/common";
+import { idField, optionalGitHubRepositoryUrl, optionalText, requiredText } from "@/validations/common";
 
 export const createProjectSchema = z.object({
   name: requiredText("Project name", 100),
   description: optionalText("Description", 1000),
+  repositoryUrl: optionalGitHubRepositoryUrl("GitHub repository URL"),
 });
 
 export const updateProjectSchema = createProjectSchema.extend({

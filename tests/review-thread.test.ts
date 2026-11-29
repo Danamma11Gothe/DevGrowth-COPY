@@ -85,7 +85,15 @@ describe("listPullRequestFormOptions", () => {
   it("a developer gets only their projects and only themself", async () => {
     const w = await makeWorld();
     const options = await listPullRequestFormOptions(w.dev);
-    expect(options).toEqual([{ id: w.project.id, name: w.project.name, developers: [expect.objectContaining({ id: w.dev.id })] }]);
+    expect(options).toEqual([
+      {
+        id: w.project.id,
+        name: w.project.name,
+        repositoryUrl: null,
+        developers: [expect.objectContaining({ id: w.dev.id })],
+        reviewers: [expect.objectContaining({ id: w.reviewer.id })],
+      },
+    ]);
     expect(await listPullRequestFormOptions(w.outsiderDev)).toEqual([]);
   });
 

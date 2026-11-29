@@ -21,8 +21,10 @@ beforeEach(async () => {
   setActor(null);
 });
 
+const BRANCHES = { sourceBranch: "feature/login", targetBranch: "main" };
+
 const prInput = (projectId: string, developerId: string, title = "Add login") =>
-  createPullRequestSchema.parse({ projectId, developerId, title });
+  createPullRequestSchema.parse({ projectId, developerId, title, ...BRANCHES });
 
 describe("pull request validation", () => {
   it("defaults status to OPEN and ignores a client-sent number", () => {
@@ -31,8 +33,18 @@ describe("pull request validation", () => {
       developerId: "d",
       title: " T ",
       number: 999,
+      ...BRANCHES,
     });
-    expect(parsed).toEqual({ projectId: "p", developerId: "d", title: "T", description: null, status: "OPEN" });
+    expect(parsed).toEqual({
+      projectId: "p",
+      developerId: "d",
+      title: "T",
+      description: null,
+      status: "OPEN",
+      sourceBranch: "feature/login",
+      targetBranch: "main",
+      reviewerId: null,
+    });
   });
 
   it("rejects an unknown status", () => {
@@ -168,7 +180,7 @@ describe("pull request actions", () => {
   it("reviewers are blocked at the guard", async () => {
     const { reviewer, project, dev } = await makeWorld();
     setActor(reviewer);
-    await expect(createPullRequestAction({ projectId: project.id, developerId: dev.id, title: "X" })).rejects.toThrow(
+    await expect(createPullRequestAction({ projectId: project.id, developerId: dev.id, title: "X", ...BRANCHES })).rejects.toThrow(
       /NEXT_REDIRECT/
     );
   });
@@ -176,11 +188,11 @@ describe("pull request actions", () => {
   it("returns field errors and friendly service errors", async () => {
     const { dev, outsiderDev, project } = await makeWorld();
     setActor(dev);
-    const invalid = await createPullRequestAction({ projectId: project.id, developerId: dev.id, title: "" });
+    const invalid = await createPullRequestAction({ projectId: project.id, developerId: dev.id, title: "", ...BRANCHES });
     expect(invalid.success === false && invalid.fieldErrors?.title).toEqual(["Title is required."]);
 
     setActor(outsiderDev);
-    expect(await createPullRequestAction({ projectId: project.id, title: "X" })).toEqual({
+    expect(await createPullRequestAction({ projectId: project.id, title: "X", ...BRANCHES })).toEqual({
       success: false,
       error: "The developer must be a member of this project.",
     });
@@ -190,7 +202,7 @@ describe("pull request actions", () => {
     const { dev, otherDev, project } = await makeWorld();
     setActor(dev);
     // the browser tries to create a PR in someone else's name...
-    const result = await createPullRequestAction({ projectId: project.id, developerId: otherDev.id, title: "X" });
+    const result = await createPullRequestAction({ projectId: project.id, developerId: otherDev.id, title: "X", ...BRANCHES });
     // ...but it is created for the logged-in developer
     expect(result.success && result.data.developer.id).toBe(dev.id);
     expect(await db.pullRequest.count({ where: { developerId: otherDev.id } })).toBe(0);

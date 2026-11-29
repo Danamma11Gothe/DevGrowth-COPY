@@ -33,6 +33,7 @@ describe("project validation", () => {
     expect(createProjectSchema.parse({ name: "  Atlas  ", description: "" })).toEqual({
       name: "Atlas",
       description: null,
+      repositoryUrl: null,
     });
   });
 
@@ -41,23 +42,24 @@ describe("project validation", () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toBe("Project name is required.");
   });
+
 });
 
 describe("project service", () => {
   it("admin can create, edit and read a project", async () => {
     const admin = await makeUser("ADMIN");
-    const created = await createProject(admin, { name: "Atlas", description: null });
+    const created = await createProject(admin, { name: "Atlas", description: null, repositoryUrl: null });
     expect(created).toMatchObject({ name: "Atlas", _count: { members: 0, pullRequests: 0 } });
 
-    const updated = await updateProject(admin, { id: created.id, name: "Atlas 2", description: "New" });
+    const updated = await updateProject(admin, { id: created.id, name: "Atlas 2", description: "New", repositoryUrl: null });
     expect(updated.name).toBe("Atlas 2");
     expect((await getProjectDetails(admin, created.id)).description).toBe("New");
   });
 
   it("rejects a duplicate project name (P2002) with a friendly message", async () => {
     const admin = await makeUser("ADMIN");
-    await createProject(admin, { name: "Atlas", description: null });
-    await expect(createProject(admin, { name: "Atlas", description: null })).rejects.toThrow(
+    await createProject(admin, { name: "Atlas", description: null, repositoryUrl: null });
+    await expect(createProject(admin, { name: "Atlas", description: null, repositoryUrl: null })).rejects.toThrow(
       "A project with this name already exists."
     );
   });
@@ -65,15 +67,15 @@ describe("project service", () => {
   it("returns 'not found' when editing a missing project (P2025)", async () => {
     const admin = await makeUser("ADMIN");
     await expect(
-      updateProject(admin, { id: "missing", name: "X", description: null })
+      updateProject(admin, { id: "missing", name: "X", description: null, repositoryUrl: null })
     ).rejects.toThrow("Project was not found.");
   });
 
   it("non-admins cannot create, edit or delete projects", async () => {
     const { reviewer, dev, project } = await makeWorld();
     for (const actor of [reviewer, dev]) {
-      await expect(createProject(actor, { name: "Nope", description: null })).rejects.toThrow(/Only admins/);
-      await expect(updateProject(actor, { id: project.id, name: "Nope", description: null })).rejects.toThrow(/Only admins/);
+      await expect(createProject(actor, { name: "Nope", description: null, repositoryUrl: null })).rejects.toThrow(/Only admins/);
+      await expect(updateProject(actor, { id: project.id, name: "Nope", description: null, repositoryUrl: null })).rejects.toThrow(/Only admins/);
       await expect(deleteProject(actor, project.id)).rejects.toThrow(/Only admins/);
     }
   });
@@ -89,11 +91,12 @@ describe("project service", () => {
 
   it("listProjects shows all projects to admins and only memberships to others", async () => {
     const { admin, dev, outsiderDev } = await makeWorld();
-    await createProject(admin, { name: "Second", description: null });
+    await createProject(admin, { name: "Second", description: null, repositoryUrl: null });
     expect(await listProjects(admin)).toHaveLength(2);
     expect(await listProjects(dev)).toHaveLength(1);
     expect(await listProjects(outsiderDev)).toHaveLength(0);
   });
+
 
   it("deletes an empty project and cascades its memberships", async () => {
     const { admin, project } = await makeWorld();
@@ -164,6 +167,7 @@ describe("project actions", () => {
       fieldErrors: { name: ["Project name is required."] },
     });
   });
+
 
   it("creates a project for an admin", async () => {
     setActor(await makeUser("ADMIN"));

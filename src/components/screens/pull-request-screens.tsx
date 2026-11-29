@@ -17,7 +17,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ToggleSection } from "@/components/ui/toggle-section";
 import { PageHeader } from "@/components/layout/page-header";
 import { PullRequestsTable } from "@/components/features/pull-requests/pull-requests-table";
+import { RepositoryLink } from "@/components/features/projects/repository-link";
+import { BranchComparison } from "@/components/features/pull-requests/branch-comparison";
 import { NewPullRequest } from "@/components/features/pull-requests/new-pull-request";
+import { GithubSyncPanel } from "@/components/features/pull-requests/github-sync-panel";
 import { EditPullRequestForm } from "@/components/features/pull-requests/edit-pull-request-form";
 import { PullRequestStatusControl } from "@/components/features/pull-requests/pull-request-status-control";
 import { ReviewCommentsPanel } from "@/components/features/review/review-comments-panel";
@@ -135,12 +138,28 @@ export async function PullRequestDetailScreen({ user, pullRequestId }: { user: C
                   </dd>
                 </div>
                 <div>
+                  <dt className="text-zinc-500">GitHub Repository</dt>
+                  <dd>
+                    <RepositoryLink url={pr.project.repositoryUrl} />
+                  </dd>
+                </div>
+                <div>
                   <dt className="text-zinc-500">Developer</dt>
                   <dd>
                     <Link href={developerHref} className="text-indigo-600 hover:underline">
                       {pr.developer.name}
                     </Link>
                   </dd>
+                </div>
+                <div>
+                  <dt className="text-zinc-500">Branches</dt>
+                  <dd>
+                    <BranchComparison source={pr.sourceBranch} target={pr.targetBranch} />
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-zinc-500">Assigned reviewer</dt>
+                  <dd>{pr.reviewer?.name ?? <span className="text-zinc-500">Not assigned</span>}</dd>
                 </div>
                 <div>
                   <dt className="text-zinc-500">Created</dt>
@@ -151,6 +170,22 @@ export async function PullRequestDetailScreen({ user, pullRequestId }: { user: C
                   <dd>{formatDate(pr.updatedAt)}</dd>
                 </div>
               </dl>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>GitHub</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm">
+              <GithubSyncPanel
+                pullRequestId={pr.id}
+                status={pr.githubSyncStatus}
+                number={pr.githubPrNumber}
+                url={pr.githubUrl}
+                error={pr.githubSyncError}
+                canRetry={canEdit && pr.status !== "MERGED" && pr.status !== "CLOSED"}
+              />
             </CardContent>
           </Card>
 

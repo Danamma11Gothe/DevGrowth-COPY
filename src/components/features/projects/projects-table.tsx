@@ -4,6 +4,7 @@ import type { ProjectOverview } from "@/services/project.service";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ProjectStatusBadge } from "@/components/features/projects/project-status-badge";
+import { RepositoryLink } from "@/components/features/projects/repository-link";
 
 export function ProjectsTable({
   projects,
@@ -25,6 +26,7 @@ export function ProjectsTable({
         <TableRow>
           <TableHead>Name</TableHead>
           <TableHead className="hidden md:table-cell">Description</TableHead>
+          <TableHead>GitHub Repository</TableHead>
           <TableHead className="text-right">Developers</TableHead>
           <TableHead className="text-right">Pull requests</TableHead>
           <TableHead>
@@ -45,6 +47,9 @@ export function ProjectsTable({
             </TableCell>
             <TableCell className="hidden max-w-md truncate md:table-cell">
               {project.description ?? <span className="text-zinc-400">—</span>}
+            </TableCell>
+            <TableCell className="whitespace-nowrap">
+              <RepositoryLink url={project.repositoryUrl} />
             </TableCell>
             <TableCell className="text-right tabular-nums">{project.developerCount}</TableCell>
             <TableCell className="text-right tabular-nums">{project.pullRequestCount}</TableCell>

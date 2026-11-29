@@ -5,3 +5,8 @@ if (!url.endsWith("test.db")) {
     `Tests must use the test database, but DATABASE_URL is "${url}".`
   );
 }
+// Tests must never reach the real GitHub API (vitest.config.mts turns the sync off;
+// individual tests turn it on only together with a mocked fetch).
+if (process.env.GITHUB_SYNC_ENABLED === "true" || process.env.GITHUB_TOKEN) {
+  throw new Error("Tests must run with GitHub sync disabled (GITHUB_SYNC_ENABLED / GITHUB_TOKEN set).");
+}

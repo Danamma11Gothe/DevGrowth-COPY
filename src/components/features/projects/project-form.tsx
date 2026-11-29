@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { applyServerErrors, describedBy, FormField, FormMessage } from "@/components/ui/form-controls";
 
-type ExistingProject = { id: string; name: string; description: string | null };
+type ExistingProject = { id: string; name: string; description: string | null; repositoryUrl: string | null };
 
 /**
  * Create (no `project` prop) or edit (with `project`) a project. Admin only:
@@ -40,7 +40,11 @@ export function ProjectForm({
     formState: { errors, isSubmitting },
   } = useForm<CreateProjectFormValues, unknown, CreateProjectInput>({
     resolver: zodResolver(createProjectSchema),
-    defaultValues: { name: project?.name ?? "", description: project?.description ?? "" },
+    defaultValues: {
+      name: project?.name ?? "",
+      description: project?.description ?? "",
+      repositoryUrl: project?.repositoryUrl ?? "",
+    },
   });
 
   async function onSubmit(values: CreateProjectInput) {
@@ -49,10 +53,19 @@ export function ProjectForm({
       ? await updateProjectAction({ ...values, id: project.id })
       : await createProjectAction(values);
     if (!result.success) {
-      applyServerErrors(setError, result, ["name", "description"]);
+      applyServerErrors(setError, result, ["name", "description", "repositoryUrl"]);
       return;
     }
-    if (!project) reset();
+    if (!project) {
+      reset();
+    } else {
+      // Show the saved (normalised) values, e.g. a trailing ".git" removed.
+      reset({
+        name: result.data.name,
+        description: result.data.description ?? "",
+        repositoryUrl: result.data.repositoryUrl ?? "",
+      });
+    }
     setSaved(project ? "Project updated." : `Project "${result.data.name}" created.`);
     onSuccess?.(result.data);
   }
@@ -64,6 +77,22 @@ export function ProjectForm({
       </FormField>
       <FormField id="project-description" label="Description (optional)" error={errors.description?.message}>
         <Textarea rows={3} {...describedBy("project-description", errors.description?.message)} {...register("description")} />
+      </FormField>
+      <FormField
+        id="project-repository-url"
+        label="GitHub Repository URL (optional)"
+        error={errors.repositoryUrl?.message}
+        hint="This project's own repository, e.g. https://github.com/company/buildpulse. Each project needs a different one. Leave empty if not connected yet."
+      >
+        <Input
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="https://github.com/owner/repository"
+          {...describedBy("project-repository-url", errors.repositoryUrl?.message)}
+          {...register("repositoryUrl")}
+        />
       </FormField>
       <FormMessage type="error" message={errors.root?.server?.message} />
       <FormMessage type="success" message={saved} />

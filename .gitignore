@@ -50,3 +50,14 @@ next-env.d.ts
 # Test SQLite database (created by tests/setup/global-setup.ts)
 prisma/test.db
 prisma/test.db-journal
+
+# End-to-end tests (Playwright): own database, build folder and reports
+prisma/e2e.db
+prisma/e2e.db-journal
+/.next-e2e/
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/
+
+prisma/*.bak-*

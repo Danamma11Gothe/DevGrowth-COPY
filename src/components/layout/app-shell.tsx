@@ -28,6 +28,7 @@ import { logoutAction } from "@/actions/auth.actions";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { ConfirmButton } from "@/components/ui/confirm-dialog";
+import { Toaster } from "@/components/ui/toast";
 import { cn, focusRing } from "@/lib/cn";
 import { ROLE_LABEL, type NavIcon, type NavItem } from "@/lib/navigation";
 
@@ -180,6 +181,8 @@ export function AppShell({
         <main id="main-content" className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
           <QueryProvider>{children}</QueryProvider>
         </main>
+        <Toaster />
+
       </div>
     </div>
   );
