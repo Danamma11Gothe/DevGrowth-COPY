@@ -10,7 +10,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "e2e:server": "tsx e2e/setup/prepare-db.ts && next build --turbopack && next start -p 3200"
+    "e2e:server": "tsx e2e/setup/prepare-db.ts && next build --turbopack && next start -p 3200",
+    "db:pg:sync": "tsx scripts/postgres-schema.ts",
+    "db:pg:check": "tsx scripts/postgres-schema.ts --check"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

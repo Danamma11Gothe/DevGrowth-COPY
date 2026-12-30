@@ -1,0 +1,233 @@
+// GENERATED FILE - DO NOT EDIT.
+// Source: prisma/schema.prisma (SQLite, local development).
+// Regenerate with: npm run db:pg:sync   (check: npm run db:pg:check)
+//
+// Production database: Neon PostgreSQL.
+//   DATABASE_URL  Neon POOLED connection (host contains "-pooler"), used by the app.
+//   DIRECT_URL    Neon DIRECT connection, used by Prisma Migrate.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------- Enums ----------
+
+enum Role {
+  ADMIN
+  DEVELOPER
+  REVIEWER
+}
+
+enum PullRequestStatus {
+  OPEN
+  IN_REVIEW
+  CHANGES_REQUESTED
+  MERGED
+  CLOSED
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// Allowed moves between statuses are defined in src/services/comment-status.ts
+enum CommentStatus {
+  OPEN
+  RESOLVED
+  DISPUTED
+  NOT_APPLICABLE
+}
+
+enum ResourceType {
+  ARTICLE
+  VIDEO
+  DOCUMENTATION
+  COURSE
+  TUTORIAL
+}
+
+// Whether a DevGrowth pull request was also opened on GitHub.
+enum GithubSyncStatus {
+  NOT_SYNCED
+  SYNCED
+  FAILED
+}
+
+enum ProgressEventType {
+  MISTAKE_FLAGGED
+  MISTAKE_RESOLVED
+}
+
+// ---------- Models ----------
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(DEVELOPER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  projectMemberships   ProjectMember[]
+  pullRequests         PullRequest[]     @relation("PullRequestDeveloper")
+  // Pull requests this user (a REVIEWER) was assigned to review.
+  assignedPullRequests PullRequest[]     @relation("PullRequestReviewer")
+  reviewComments       ReviewComment[]
+  progressHistory      ProgressHistory[]
+}
+
+model Project {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  description   String?
+  // This project's OWN GitHub repository, e.g. https://github.com/company/buildpulse.
+  // Entered by an admin per project; there is no default. Stored normalised
+  // (lower-case, no trailing "/" or ".git"), and unique so two projects can
+  // never share a repository. Optional: NULL = "Not Connected" (SQLite allows
+  // many NULLs under a unique index). Pull requests read it via their project.
+  repositoryUrl String?  @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  members      ProjectMember[]
+  pullRequests PullRequest[]
+}
+
+model ProjectMember {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+model PullRequest {
+  id               String            @id @default(cuid())
+  title            String
+  number           Int
+  description      String?
+  status           PullRequestStatus @default(OPEN)
+  developerId      String
+  projectId        String
+  // Branches as typed by the developer (e.g. feature/login -> main).
+  // Optional in the database so pull requests created before branches existed
+  // keep working; new pull requests must provide both (pull-request.schema.ts).
+  // The GitHub repository is NOT stored here: it is read from the project.
+  sourceBranch     String?
+  targetBranch     String?
+  // Reviewer chosen at creation: must be a REVIEWER who is a member of the
+  // project. Optional; if that user is deleted the PR stays, unassigned.
+  reviewerId       String?
+  // GitHub copy of this pull request (src/services/github-sync.service.ts).
+  // NOT_SYNCED: sync off, no repository, or created as MERGED/CLOSED.
+  // githubSyncError is a short, user-safe message (never the token or a raw body).
+  githubPrNumber   Int?
+  githubUrl        String?
+  githubSyncStatus GithubSyncStatus  @default(NOT_SYNCED)
+  githubSyncError  String?
+  githubSyncedAt   DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  developer User    @relation("PullRequestDeveloper", fields: [developerId], references: [id], onDelete: Restrict)
+  reviewer  User?   @relation("PullRequestReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  reviewComments  ReviewComment[]
+  progressHistory ProgressHistory[]
+
+  @@unique([projectId, number])
+  @@index([developerId])
+  @@index([reviewerId])
+  @@index([projectId, status])
+}
+
+model MistakeCategory {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  reviewComments    ReviewComment[]
+  learningResources LearningResource[]
+  progressHistory   ProgressHistory[]
+}
+
+model ReviewComment {
+  id               String           @id @default(cuid())
+  comment          String
+  categoryId       String
+  severity         Severity         @default(MEDIUM)
+  status           CommentStatus    @default(OPEN)
+  pullRequestId    String
+  reviewerId       String
+  // Copy of this comment on the GitHub PR (src/services/github-sync.service.ts).
+  // Only NEW comments are posted; edits, deletes and status changes stay in
+  // DevGrowth. The id is a String: GitHub comment ids can exceed 32 bits, and
+  // BigInt does not serialise to JSON. Set once; never replaced (no double posts).
+  githubCommentId  String?
+  githubCommentUrl String?
+  githubSyncStatus GithubSyncStatus @default(NOT_SYNCED)
+  githubSyncError  String?
+  githubSyncedAt   DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  category    MistakeCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  pullRequest PullRequest     @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  reviewer    User            @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([pullRequestId])
+  @@index([reviewerId])
+  @@index([githubCommentId])
+  // Composite index for the recurring-feedback query
+  // (filter by category, then join to the pull request).
+  @@index([categoryId, pullRequestId])
+}
+
+model LearningResource {
+  id           String       @id @default(cuid())
+  title        String
+  description  String?
+  url          String
+  resourceType ResourceType @default(ARTICLE)
+  categoryId   String
+  createdAt    DateTime     @default(now())
+
+  category MistakeCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  // The same link cannot be added twice to the same category.
+  @@unique([categoryId, url])
+  @@index([categoryId])
+}
+
+model ProgressHistory {
+  id            String            @id @default(cuid())
+  developerId   String
+  categoryId    String
+  eventType     ProgressEventType
+  pullRequestId String?
+  createdAt     DateTime          @default(now())
+
+  developer   User            @relation(fields: [developerId], references: [id], onDelete: Cascade)
+  category    MistakeCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  pullRequest PullRequest?    @relation(fields: [pullRequestId], references: [id], onDelete: SetNull)
+
+  @@index([developerId, categoryId, createdAt])
+  @@index([pullRequestId])
+}
