@@ -1,7 +1,13 @@
 import type { GithubSyncStatus, PullRequestStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getGithubConfig } from "@/lib/github-config";
-import { buildGithubPullRequestBody, createGithubPullRequest, parseRepositoryUrl } from "@/lib/github";
+import {
+  buildGithubPullRequestBody,
+  createGithubPullRequest,
+  createGithubPullRequestComment,
+  formatGithubComment,
+  parseRepositoryUrl,
+} from "@/lib/github";
 
 /**
  * Opens a DevGrowth pull request on GitHub and stores the result on the PR.
@@ -13,10 +19,12 @@ import { buildGithubPullRequestBody, createGithubPullRequest, parseRepositoryUrl
  *   skipped  nothing sent and nothing stored (sync off, no repository,
  *            MERGED/CLOSED, no branches, or already on GitHub)
  */
-export type GithubSyncOutcome =
-  | { result: "synced"; number: number; url: string }
-  | { result: "failed"; message: string }
-  | { result: "skipped"; reason: string };
+type GithubSyncNotDone = { result: "failed"; message: string } | { result: "skipped"; reason: string };
+
+export type GithubSyncOutcome = { result: "synced"; number: number; url: string } | GithubSyncNotDone;
+
+/** Same as above for a review comment ("synced" carries the comment's GitHub link). */
+export type GithubCommentSyncOutcome = { result: "synced"; url: string } | GithubSyncNotDone;
 
 /** Only pull requests that are still open in some form are opened on GitHub. */
 export const GITHUB_SYNCABLE_STATUSES: readonly PullRequestStatus[] = ["OPEN", "IN_REVIEW", "CHANGES_REQUESTED"];
@@ -117,5 +125,116 @@ export async function syncPullRequestToGithub(pullRequestId: string): Promise<Gi
     return { result: "failed", message: SAVE_FAILED };
   } finally {
     inFlight.delete(pullRequestId);
+  }
+}
+
+// ---------- Review comments ----------
+//
+// Only NEW comments are posted (DevGrowth -> GitHub). Category, severity and
+// status stay in DevGrowth; edits, deletes and status changes are not synced.
+// Same outcome type and same rules as above: never throws, never undoes the
+// DevGrowth comment, and a comment is linked to at most one GitHub comment.
+
+export const GITHUB_COMMENT_SKIP_REASONS = {
+  disabled: GITHUB_SKIP_REASONS.disabled,
+  alreadySynced: "This comment is already on GitHub.",
+  pullRequestNotSynced: "The pull request is not on GitHub.",
+  noRepository: GITHUB_SKIP_REASONS.noRepository,
+  running: "This comment is already being posted to GitHub.",
+} as const;
+
+type CommentSyncCandidate = {
+  githubCommentId: string | null;
+  githubSyncStatus: GithubSyncStatus;
+  pullRequest: {
+    githubSyncStatus: GithubSyncStatus;
+    githubPrNumber: number | null;
+    project: { repositoryUrl: string | null };
+  };
+};
+
+/** Why this comment must NOT be posted to GitHub, or null when it may be. */
+export function getCommentGithubSkipReason(comment: CommentSyncCandidate): string | null {
+  if (!getGithubConfig()) return GITHUB_COMMENT_SKIP_REASONS.disabled;
+  // never post the same DevGrowth comment twice
+  if (comment.githubCommentId !== null || comment.githubSyncStatus === "SYNCED") {
+    return GITHUB_COMMENT_SKIP_REASONS.alreadySynced;
+  }
+  const pr = comment.pullRequest;
+  if (pr.githubSyncStatus !== "SYNCED" || pr.githubPrNumber === null) {
+    return GITHUB_COMMENT_SKIP_REASONS.pullRequestNotSynced;
+  }
+  if (!parseRepositoryUrl(pr.project.repositoryUrl)) return GITHUB_COMMENT_SKIP_REASONS.noRepository;
+  return null;
+}
+
+export async function syncReviewCommentToGithub(commentId: string): Promise<GithubCommentSyncOutcome> {
+  if (!getGithubConfig()) return { result: "skipped", reason: GITHUB_COMMENT_SKIP_REASONS.disabled };
+  const lockKey = `comment:${commentId}`;
+  if (inFlight.has(lockKey)) return { result: "skipped", reason: GITHUB_COMMENT_SKIP_REASONS.running };
+  inFlight.add(lockKey);
+  try {
+    const comment = await db.reviewComment.findUnique({
+      where: { id: commentId },
+      select: {
+        comment: true,
+        severity: true,
+        githubCommentId: true,
+        githubSyncStatus: true,
+        category: { select: { name: true } },
+        reviewer: { select: { name: true } },
+        pullRequest: {
+          select: {
+            githubSyncStatus: true,
+            githubPrNumber: true,
+            project: { select: { repositoryUrl: true } },
+          },
+        },
+      },
+    });
+    if (!comment) return { result: "skipped", reason: "Review comment was not found." };
+    const reason = getCommentGithubSkipReason(comment);
+    const repository = parseRepositoryUrl(comment.pullRequest.project.repositoryUrl);
+    const pullNumber = comment.pullRequest.githubPrNumber;
+    if (reason || !repository || pullNumber === null) {
+      return { result: "skipped", reason: reason ?? GITHUB_COMMENT_SKIP_REASONS.pullRequestNotSynced };
+    }
+
+    const github = await createGithubPullRequestComment({
+      ...repository,
+      pullNumber,
+      body: formatGithubComment({
+        severity: comment.severity,
+        categoryName: comment.category.name,
+        reviewerName: comment.reviewer.name,
+        comment: comment.comment,
+      }),
+    });
+
+    if (github.ok) {
+      // `githubCommentId: null` in the filter: never replace an earlier link
+      await db.reviewComment.updateMany({
+        where: { id: commentId, githubCommentId: null },
+        data: {
+          githubSyncStatus: "SYNCED",
+          githubCommentId: github.id,
+          githubCommentUrl: github.url,
+          githubSyncError: null,
+          githubSyncedAt: new Date(),
+        },
+      });
+      return { result: "synced", url: github.url };
+    }
+
+    await db.reviewComment.updateMany({
+      where: { id: commentId, githubSyncStatus: { not: "SYNCED" } },
+      data: { githubSyncStatus: "FAILED", githubSyncError: github.message },
+    });
+    return { result: "failed", message: github.message };
+  } catch (error) {
+    console.error("GitHub comment sync failed unexpectedly:", error instanceof Error ? error.name : "unknown error");
+    return { result: "failed", message: SAVE_FAILED };
+  } finally {
+    inFlight.delete(lockKey);
   }
 }

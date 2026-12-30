@@ -160,15 +160,24 @@ model MistakeCategory {
 }
 
 model ReviewComment {
-  id            String        @id @default(cuid())
-  comment       String
-  categoryId    String
-  severity      Severity      @default(MEDIUM)
-  status        CommentStatus @default(OPEN)
-  pullRequestId String
-  reviewerId    String
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id               String           @id @default(cuid())
+  comment          String
+  categoryId       String
+  severity         Severity         @default(MEDIUM)
+  status           CommentStatus    @default(OPEN)
+  pullRequestId    String
+  reviewerId       String
+  // Copy of this comment on the GitHub PR (src/services/github-sync.service.ts).
+  // Only NEW comments are posted; edits, deletes and status changes stay in
+  // DevGrowth. The id is a String: GitHub comment ids can exceed 32 bits, and
+  // BigInt does not serialise to JSON. Set once; never replaced (no double posts).
+  githubCommentId  String?
+  githubCommentUrl String?
+  githubSyncStatus GithubSyncStatus @default(NOT_SYNCED)
+  githubSyncError  String?
+  githubSyncedAt   DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   category    MistakeCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   pullRequest PullRequest     @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
@@ -176,6 +185,7 @@ model ReviewComment {
 
   @@index([pullRequestId])
   @@index([reviewerId])
+  @@index([githubCommentId])
   // Composite index for the recurring-feedback query
   // (filter by category, then join to the pull request).
   @@index([categoryId, pullRequestId])

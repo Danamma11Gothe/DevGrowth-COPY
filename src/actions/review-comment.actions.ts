@@ -12,13 +12,16 @@ import {
 } from "@/validations/review-comment.schema";
 import {
   changeReviewCommentStatus,
-  createReviewComment,
+  createReviewCommentWithGithubSync,
   deleteReviewComment,
   getReviewThread,
+  retryGithubCommentSync,
   updateReviewComment,
+  type CreatedReviewComment,
   type ReviewThread,
   type SavedReviewComment,
 } from "@/services/review-comment.service";
+import type { GithubCommentSyncOutcome } from "@/services/github-sync.service";
 import { z } from "zod";
 import { idField } from "@/validations/common";
 
@@ -41,10 +44,19 @@ const commentPaths = (pullRequestId: string) => [
 
 const savedPaths = (saved: SavedReviewComment) => commentPaths(saved.comment.pullRequest.id);
 
-export async function createReviewCommentAction(input: unknown): Promise<ActionResult<SavedReviewComment>> {
+export async function createReviewCommentAction(input: unknown): Promise<ActionResult<CreatedReviewComment>> {
   const actor = await requireRole(["ADMIN", "REVIEWER"]);
-  const result = await handleAction(createReviewCommentSchema, input, (data) => createReviewComment(actor, data));
+  // Also posts the comment to the PR on GitHub when the PR is synced; `data.github` says how that went.
+  const result = await handleAction(createReviewCommentSchema, input, (data) =>
+    createReviewCommentWithGithubSync(actor, data)
+  );
   return revalidateOnSuccess(result, savedPaths);
+}
+
+/** Retry posting a comment to GitHub (ADMIN or the comment's author; the service checks). */
+export async function retryGithubCommentSyncAction(input: unknown): Promise<ActionResult<GithubCommentSyncOutcome>> {
+  const actor = await requireRole(["ADMIN", "REVIEWER"]);
+  return handleAction(reviewCommentIdSchema, input, ({ id }) => retryGithubCommentSync(actor, id));
 }
 
 export async function updateReviewCommentAction(input: unknown): Promise<ActionResult<SavedReviewComment>> {

@@ -1,7 +1,13 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { Actor } from "@/types/actor";
-import { badRequest, forbidden, notFound } from "@/lib/errors";
+import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
+import {
+  getCommentGithubSkipReason,
+  GITHUB_COMMENT_SKIP_REASONS,
+  syncReviewCommentToGithub,
+  type GithubCommentSyncOutcome,
+} from "@/services/github-sync.service";
 import {
   canReadPullRequest,
   isAdmin,
@@ -9,7 +15,7 @@ import {
   pullRequestScope,
   type DbClient,
 } from "@/authorization/policies";
-import type { CommentStatus } from "@prisma/client";
+import type { CommentStatus, GithubSyncStatus } from "@prisma/client";
 import {
   allowedTransitions,
   checkStatusTransition,
@@ -33,6 +39,8 @@ import type {
  * edit:    ADMIN, or the REVIEWER who wrote it (and is still a project member).
  * delete:  same as edit.
  * status:  see the transition table in comment-status.ts.
+ * GitHub:  a NEW comment on a PR that is on GitHub is also posted there, AFTER
+ *          the transaction below (github-sync.service.ts). Retry: same as edit.
  *
  * Every save runs in ONE transaction:
  *   save comment -> write ProgressHistory -> recurring-feedback analysis
@@ -131,6 +139,46 @@ export async function createReviewComment(
     );
     return { comment, analysis };
   });
+}
+
+export type CreatedReviewComment = SavedReviewComment & { github: GithubCommentSyncOutcome };
+
+/**
+ * Creates the comment (unchanged transaction above: comment + progress history
+ * + recurring analysis), THEN posts it to the PR on GitHub if that PR is
+ * synced. The GitHub step never throws, so it can never undo or fail the
+ * DevGrowth comment; its outcome is returned for the UI.
+ */
+export async function createReviewCommentWithGithubSync(
+  actor: Actor,
+  data: CreateReviewCommentInput
+): Promise<CreatedReviewComment> {
+  const saved = await createReviewComment(actor, data);
+  const github = await syncReviewCommentToGithub(saved.comment.id);
+  return { ...saved, github };
+}
+
+/**
+ * Retry posting a comment to GitHub: ADMIN or the reviewer who wrote it (same
+ * check as editing), only while the comment is not on GitHub yet and its PR is.
+ */
+export async function retryGithubCommentSync(actor: Actor, id: string): Promise<GithubCommentSyncOutcome> {
+  await assertCanEditComment(db, actor, await loadComment(db, id));
+  const comment = await db.reviewComment.findUnique({
+    where: { id },
+    select: {
+      githubCommentId: true,
+      githubSyncStatus: true,
+      pullRequest: {
+        select: { githubSyncStatus: true, githubPrNumber: true, project: { select: { repositoryUrl: true } } },
+      },
+    },
+  });
+  if (!comment) throw notFound("Review comment");
+  const reason = getCommentGithubSkipReason(comment);
+  if (reason === GITHUB_COMMENT_SKIP_REASONS.alreadySynced) throw conflict(reason);
+  if (reason) throw badRequest(reason);
+  return syncReviewCommentToGithub(id);
 }
 
 /** ADMIN, or the author who is still a reviewer on the project. */
@@ -253,14 +301,20 @@ export async function changeReviewCommentStatus(
 export type ReviewThreadComment = ReviewCommentView & {
   /** Statuses the current user may move this comment to (from the transition table). */
   allowedStatuses: CommentStatus[];
-  /** The current user may edit the text/category/severity. */
+  /** The current user may edit the text/category/severity (also: may retry the GitHub post). */
   canEdit: boolean;
+  /** GitHub copy of this comment (only meaningful when the PR is on GitHub). */
+  githubSyncStatus: GithubSyncStatus;
+  githubCommentUrl: string | null;
+  githubSyncError: string | null;
 };
 
 export type ReviewThread = {
   pullRequestId: string;
   /** The current user may add comments (admin, or a reviewer on the project). */
   canComment: boolean;
+  /** The PR is on GitHub, so comments show their GitHub state. */
+  pullRequestOnGithub: boolean;
   comments: ReviewThreadComment[];
 };
 
@@ -272,7 +326,7 @@ export type ReviewThread = {
 export async function getReviewThread(actor: Actor, pullRequestId: string): Promise<ReviewThread> {
   const pr = await db.pullRequest.findUnique({
     where: { id: pullRequestId },
-    select: { id: true, projectId: true, developerId: true },
+    select: { id: true, projectId: true, developerId: true, githubSyncStatus: true, githubPrNumber: true },
   });
   if (!pr || !(await canReadPullRequest(db, actor, pr))) throw notFound("Pull request");
 
@@ -280,7 +334,13 @@ export async function getReviewThread(actor: Actor, pullRequestId: string): Prom
     statusChangersFor(db, actor, pr),
     db.reviewComment.findMany({
       where: { pullRequestId },
-      select: { ...commentSelect, reviewerId: true },
+      select: {
+        ...commentSelect,
+        reviewerId: true,
+        githubSyncStatus: true,
+        githubCommentUrl: true,
+        githubSyncError: true,
+      },
       orderBy: { createdAt: "asc" },
     }),
   ]);
@@ -289,6 +349,7 @@ export async function getReviewThread(actor: Actor, pullRequestId: string): Prom
   return {
     pullRequestId,
     canComment: isAdmin(actor) || isProjectReviewer,
+    pullRequestOnGithub: pr.githubSyncStatus === "SYNCED" && pr.githubPrNumber !== null,
     comments: comments.map(({ reviewerId, ...comment }) => ({
       ...comment,
       allowedStatuses: allowedTransitions(comment.status, changers),

@@ -18,6 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AddReviewCommentForm } from "@/components/features/review/add-review-comment-form";
 import { EditReviewCommentForm } from "@/components/features/review/edit-review-comment-form";
 import { RecurringResultCard } from "@/components/features/review/recurring-result";
+import { GithubCommentIndicator } from "@/components/features/review/github-comment-indicator";
+import { showToast } from "@/components/ui/toast";
 
 type Category = { id: string; name: string };
 
@@ -82,6 +84,8 @@ export function ReviewCommentsPanel({
                 key={comment.id}
                 comment={comment}
                 categories={categories}
+                pullRequestOnGithub={thread.pullRequestOnGithub}
+                onGithubRetried={refresh}
                 onSaved={(saved) => afterSave(saved, "Comment updated.")}
                 onStatusChanged={async (status) => {
                   setRecurring(null);
@@ -101,7 +105,14 @@ export function ReviewCommentsPanel({
             <AddReviewCommentForm
               pullRequestId={pullRequestId}
               categories={categories}
-              onSaved={(saved) => afterSave(saved, "Comment added.")}
+              onSaved={(saved) => {
+                // GitHub toast only when the PR is on GitHub (skipped = no GitHub message)
+                if (saved.github.result === "synced") showToast("success", "Comment added and posted to GitHub");
+                else if (saved.github.result === "failed") {
+                  showToast("warning", `Comment added. GitHub sync failed: ${saved.github.message}`);
+                }
+                return afterSave(saved, "Comment added.");
+              }}
             />
           </div>
         ) : null}
@@ -113,12 +124,16 @@ export function ReviewCommentsPanel({
 function CommentItem({
   comment,
   categories,
+  pullRequestOnGithub,
+  onGithubRetried,
   onSaved,
   onStatusChanged,
   onError,
 }: {
   comment: ReviewThreadComment;
   categories: Category[];
+  pullRequestOnGithub: boolean;
+  onGithubRetried: () => Promise<void>;
   onSaved: (saved: SavedReviewComment) => void;
   onStatusChanged: (status: CommentStatus) => Promise<void>;
   onError: (message: string) => void;
@@ -166,6 +181,20 @@ function CommentItem({
       ) : (
         <p className="mt-2 whitespace-pre-line text-sm text-zinc-800">{comment.comment}</p>
       )}
+
+      {/* PRs that are not on GitHub show nothing extra */}
+      {pullRequestOnGithub && !editing ? (
+        <div className="mt-2">
+          <GithubCommentIndicator
+            commentId={comment.id}
+            status={comment.githubSyncStatus}
+            url={comment.githubCommentUrl}
+            error={comment.githubSyncError}
+            canRetry={comment.canEdit}
+            onRetried={onGithubRetried}
+          />
+        </div>
+      ) : null}
 
       {!editing && (comment.allowedStatuses.length > 0 || comment.canEdit) ? (
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Comment actions">

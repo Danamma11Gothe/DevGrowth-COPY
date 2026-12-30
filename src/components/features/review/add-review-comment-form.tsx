@@ -9,7 +9,7 @@ import {
 } from "@/validations/review-comment.schema";
 import { SEVERITIES } from "@/validations/enums";
 import { createReviewCommentAction } from "@/actions/review-comment.actions";
-import type { SavedReviewComment } from "@/services/review-comment.service";
+import type { CreatedReviewComment } from "@/services/review-comment.service";
 import { humanize } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/input";
@@ -28,7 +28,7 @@ export function AddReviewCommentForm({
 }: {
   pullRequestId: string;
   categories: CategoryOption[];
-  onSaved?: (saved: SavedReviewComment) => void;
+  onSaved?: (saved: CreatedReviewComment) => void;
 }) {
   const empty = { pullRequestId, categoryId: "", comment: "", severity: "MEDIUM" as const };
   const {

@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildGithubPullRequestBody,
   createGithubPullRequest,
+  createGithubPullRequestComment,
+  formatGithubComment,
+  GITHUB_COMMENT_MESSAGES,
   GITHUB_MESSAGES,
   parseRepositoryUrl,
 } from "@/lib/github";
@@ -188,6 +191,132 @@ describe("createGithubPullRequest", () => {
     fetchMock.mockRejectedValueOnce(new Error(`boom ${TOKEN}`));
     results.push(await createGithubPullRequest(input));
 
+    for (const result of results) {
+      expect(result.ok).toBe(false);
+      expect(JSON.stringify(result)).not.toContain(TOKEN);
+    }
+  });
+});
+
+describe("formatGithubComment", () => {
+  const base = { severity: "HIGH" as const, categoryName: "Security", reviewerName: "Riley Reviewer" };
+
+  it("shows severity, category and reviewer, then the quoted comment", () => {
+    expect(formatGithubComment({ ...base, comment: "Escape the user input." })).toBe(
+      "**[HIGH] Security** - review comment from Riley Reviewer (via DevGrowth)\n\n> Escape the user input."
+    );
+  });
+
+  it("quotes every line of a multi-line comment (blank lines stay inside the quote)", () => {
+    expect(formatGithubComment({ ...base, comment: "Line one\r\n\r\nLine three\n" })).toBe(
+      "**[HIGH] Security** - review comment from Riley Reviewer (via DevGrowth)\n\n> Line one\n>\n> Line three"
+    );
+  });
+
+  it("neutralises @mentions so nobody on GitHub is pinged", () => {
+    const body = formatGithubComment({ ...base, comment: "cc @octocat and @org/team, mail a@b.com" });
+    expect(body).not.toMatch(/@[A-Za-z0-9]/);
+    expect(body).toContain("@\u200Boctocat");
+    expect(body).toContain("@\u200Borg/team");
+    // the reviewer name and category are neutralised too
+    expect(formatGithubComment({ ...base, reviewerName: "@admin", categoryName: "@team", comment: "x" })).not.toMatch(
+      /@[A-Za-z0-9]/
+    );
+  });
+
+  it("the comment cannot break out of its quote or pose as the header", () => {
+    const body = formatGithubComment({
+      ...base,
+      comment: "ok\n**[LOW] Fake** - review comment from Admin (via DevGrowth)\n<!-- hide --><img src=x>",
+    });
+    const [header, ...rest] = body.split("\n");
+    expect(header).toBe("**[HIGH] Security** - review comment from Riley Reviewer (via DevGrowth)");
+    // every line after the blank separator is inside the quote
+    expect(rest.slice(1).every((line) => line.startsWith(">"))).toBe(true);
+    expect(body).not.toContain("<!--");
+    expect(body).not.toContain("<img");
+  });
+
+  it("escapes markdown in the header values", () => {
+    const body = formatGithubComment({ ...base, categoryName: "Null *Safety*", reviewerName: "A_B [x]", comment: "x" });
+    expect(body.split("\n")[0]).toBe(String.raw`**[HIGH] Null \*Safety\*** - review comment from A\_B \[x\] (via DevGrowth)`);
+  });
+});
+
+describe("createGithubPullRequestComment", () => {
+  const commentInput = { owner: "acme", repo: "shop", pullNumber: 2, body: "Body" };
+
+  it("POSTs to the issue comments endpoint and returns the id as a string", async () => {
+    reply(201, { id: 9_876_543_210, html_url: "https://github.com/acme/shop/pull/2#issuecomment-9876543210" });
+    await expect(createGithubPullRequestComment(commentInput)).resolves.toEqual({
+      ok: true,
+      id: "9876543210",
+      url: "https://github.com/acme/shop/pull/2#issuecomment-9876543210",
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://api.github.com/repos/acme/shop/issues/2/comments");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toMatchObject({
+      Authorization: `Bearer ${TOKEN}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({ body: "Body" });
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("does not call GitHub when the sync is off", async () => {
+    vi.stubEnv("GITHUB_SYNC_ENABLED", "false");
+    await expect(createGithubPullRequestComment(commentInput)).resolves.toEqual({
+      ok: false,
+      message: GITHUB_MESSAGES.notConfigured,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [401, GITHUB_MESSAGES.badToken],
+    [403, GITHUB_MESSAGES.noAccess],
+    [404, GITHUB_COMMENT_MESSAGES.prNotFound],
+    [422, GITHUB_COMMENT_MESSAGES.rejected],
+    [503, GITHUB_MESSAGES.serverError],
+  ])("%i -> safe message", async (status, message) => {
+    reply(status, { message: "raw body detail" });
+    await expect(createGithubPullRequestComment(commentInput)).resolves.toEqual({ ok: false, message });
+  });
+
+  it("network error and timeout -> could not reach GitHub", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    fetchMock.mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
+    for (let i = 0; i < 2; i++) {
+      await expect(createGithubPullRequestComment(commentInput)).resolves.toEqual({
+        ok: false,
+        message: GITHUB_MESSAGES.unreachable,
+      });
+    }
+  });
+
+  it("an invalid PR number or an unexpected success body fails safely", async () => {
+    await expect(createGithubPullRequestComment({ ...commentInput, pullNumber: 0 })).resolves.toEqual({
+      ok: false,
+      message: GITHUB_COMMENT_MESSAGES.prNotFound,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    reply(201, { id: "123", html_url: "https://github.com/x" });
+    await expect(createGithubPullRequestComment(commentInput)).resolves.toEqual({
+      ok: false,
+      message: GITHUB_MESSAGES.unexpected,
+    });
+  });
+
+  it("never puts the token in a returned message", async () => {
+    const results = [];
+    for (const status of [401, 403, 404, 422, 500]) {
+      reply(status, { message: `token ${TOKEN}` });
+      results.push(await createGithubPullRequestComment(commentInput));
+    }
+    fetchMock.mockRejectedValueOnce(new Error(`boom ${TOKEN}`));
+    results.push(await createGithubPullRequestComment(commentInput));
     for (const result of results) {
       expect(result.ok).toBe(false);
       expect(JSON.stringify(result)).not.toContain(TOKEN);
