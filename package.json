@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
+    "dev:neon:test": "tsx scripts/neon-dev.ts",
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",

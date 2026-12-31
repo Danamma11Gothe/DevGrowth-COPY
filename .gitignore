@@ -55,6 +55,8 @@ prisma/test.db-journal
 prisma/e2e.db
 prisma/e2e.db-journal
 /.next-e2e/
+# npm run dev:neon:test builds here (scripts/neon-dev.ts)
+/.next-neon-test/
 /playwright-report/
 /test-results/
 /blob-report/

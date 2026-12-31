@@ -38,6 +38,7 @@ import {
   JSON_MARKER,
   type DbStructure,
 } from "./neon/db-structure";
+import { ISOLATED_ENV_KEYS } from "./neon/dev-env";
 import {
   checkReportedMigrations,
   DESTRUCTIVE_SQL,
@@ -60,18 +61,8 @@ const PG_MIGRATIONS_LABEL = "prisma/postgres/migrations";
 const COMMANDS = ["check", "migrate", "verify", "seed"] as const;
 type Command = (typeof COMMANDS)[number];
 
-/** Variables a child process must never inherit from the shell or from the local .env. */
-const ISOLATED_KEYS = [
-  "DATABASE_URL",
-  "DIRECT_URL",
-  "NEON_BRANCH",
-  "SEED_ADMIN_NAME",
-  "SEED_ADMIN_EMAIL",
-  "SEED_ADMIN_PASSWORD",
-  "SEED_DEMO_PASSWORD",
-  "SEED_DEMO_DATA",
-  "GITHUB_TOKEN",
-];
+/** Variables a child process must never inherit from the shell or from the local .env (shared list). */
+const ISOLATED_KEYS = ISOLATED_ENV_KEYS;
 
 function usage(): never {
   console.error(

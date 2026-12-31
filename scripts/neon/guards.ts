@@ -236,7 +236,9 @@ export function loadNeonTarget(target: NeonTarget, options: LoadOptions): NeonCo
   if (destructive && otherIds.length === 0) {
     throw new NeonGuardError([
       `${neonEnvFileName("production")} must exist with valid connection strings, so the scripts can prove ` +
-        "the test branch is not production before deleting anything.",
+        "the test branch is not production before writing to or deleting from it. " +
+        "Paste the main branch's pooled and direct strings into it (it is only read for this comparison; " +
+        "nothing connects to production).",
     ]);
   }
   return connection;
