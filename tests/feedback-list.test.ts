@@ -143,6 +143,15 @@ describe("listFeedback filters", () => {
     expect(ids(await listFeedback(w.admin, filters({ q: "Checkout" })))).toEqual([w.c4.id]);
   });
 
+  // Runs on the database the suite uses: SQLite locally, PostgreSQL on the Neon test branch.
+  it("search ignores upper/lower case in the comment text and the PR title", async () => {
+    const w = await world();
+    expect(ids(await listFeedback(w.admin, filters({ q: "FILE TYPE" })))).toEqual([w.c3.id]);
+    expect(ids(await listFeedback(w.admin, filters({ q: "checkout" })))).toEqual([w.c4.id]);
+    expect(ids(await listFeedback(w.admin, filters({ q: "eScApE tHe html" })))).toEqual([w.c1.id]);
+    expect(ids(await listFeedback(w.admin, filters({ q: "LOGIN FORM" })))).toEqual([w.c1.id, w.c2.id].sort());
+  });
+
   it("paginates and clamps a too-high page to the last page", async () => {
     const w = await world();
     const p1 = await listFeedback(w.admin, filters({ pageSize: 10 }));

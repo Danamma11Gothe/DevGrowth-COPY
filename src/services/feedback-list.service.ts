@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { containsText } from "@/lib/db-provider";
 import type { Actor } from "@/types/actor";
 import { isAdmin, projectScope, pullRequestScope } from "@/authorization/policies";
 import type { FeedbackFilters } from "@/validations/feedback-list.schema";
@@ -72,11 +73,12 @@ export async function listFeedback(actor: Actor, input: FeedbackFilters): Promis
       filters.severity ? { severity: filters.severity } : {},
       filters.status ? { status: filters.status } : {},
       { createdAt: dateRange(filters.from, filters.to) },
+      // Case-insensitive on SQLite (local) and PostgreSQL (production).
       filters.q
         ? {
             OR: [
-              { comment: { contains: filters.q } },
-              { pullRequest: { title: { contains: filters.q } } },
+              { comment: containsText(filters.q) },
+              { pullRequest: { title: containsText(filters.q) } },
             ],
           }
         : {},
