@@ -13,7 +13,11 @@
     "e2e:server": "tsx e2e/setup/prepare-db.ts && next build --turbopack && next start -p 3200",
     "db:pg:sync": "tsx scripts/postgres-schema.ts",
     "db:pg:check": "tsx scripts/postgres-schema.ts --check",
-    "typecheck:pg": "tsx scripts/typecheck-pg.ts"
+    "typecheck:pg": "tsx scripts/typecheck-pg.ts",
+    "neon:check": "tsx scripts/neon.ts check",
+    "neon:migrate": "tsx scripts/neon.ts migrate",
+    "neon:verify": "tsx scripts/neon.ts verify",
+    "neon:seed": "tsx scripts/neon.ts seed"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

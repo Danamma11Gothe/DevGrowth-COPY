@@ -7,6 +7,7 @@ import {
   type Severity,
 } from "@prisma/client";
 import { hashPassword } from "../src/auth/password";
+import { shouldSeedDemoData } from "./seed-options";
 
 const prisma = new PrismaClient();
 
@@ -393,9 +394,15 @@ async function seedDemoData(categoryIds: Map<string, string>): Promise<void> {
 }
 
 async function main() {
+  // Decided (and validated) before anything is written. See prisma/seed-options.ts.
+  const withDemoData = shouldSeedDemoData();
   const categoryIds = await seedCategories();
   await seedAdmin();
-  await seedDemoData(categoryIds);
+  if (withDemoData) {
+    await seedDemoData(categoryIds);
+  } else {
+    console.log("Demo data skipped (SEED_DEMO_DATA): only categories and the first admin were seeded.");
+  }
 }
 
 main()
